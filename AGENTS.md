@@ -259,6 +259,10 @@ Works like the path map in the Eclipse TCF client:
 - The agent only uses the client's own rules for breakpoints, so rules from
   elsewhere are applied in reverse by the extension. Without the `PathMap`
   service the configured rules are applied in reverse as well.
+- A `PathMap` `changed` event, for example from Simics `add-pathmap-entry`,
+  makes the extension read `PathMap.get` again, refresh the call stacks and
+  map all source breakpoints again; breakpoints whose `File` or
+  `ContextIds` changed are updated with `Breakpoints.change`.
 - Scopes use the `ContextQuery` property of `PathMap.set`:
   `contexts: ["cpu0"]` is sent as `ContextQuery: "ID=cpu0"`. A query cannot select one
   of several IDs, so a rule with several contexts becomes one agent rule per
@@ -283,6 +287,4 @@ have no service or name, so only `*/flowControl` silences them.
 - Variables and registers are read-only, there is no "Set Value".
 - `char *` and `char[]` are not shown as strings.
 - No "Restart Frame".
-- Path map rules from the agent are read when attaching; rules added in
-  Simics while attached apply to new breakpoints only.
 - Only TCP transport.

@@ -8,6 +8,7 @@ import {
     pickedValues,
     scopeMenuItems,
 } from "./contextChoices";
+import { CONTEXT_QUERY_CHECK_DELAY_MS, checkContextQuery, formatContextQueryProblem } from "./contextQuery";
 
 /**
  * The contexts of a session to pick from: the cores (contexts with state),
@@ -189,19 +190,45 @@ function enterQuery(options: PickContextsOptions, initial: string): Promise<Step
         input.value = initial;
         input.buttons = [vscode.QuickInputButtons.Back];
         let finished = false;
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        let problemsShown = false;
 
         function finish(step: Step<string>): void {
             if (finished) {
                 return;
             }
             finished = true;
+            clearTimeout(timer);
             input.hide();
             input.dispose();
             resolve(step);
         }
 
+        /** Shows the first problem of the query, and returns false if it has one. */
+        function showProblems(): boolean {
+            const problems = checkContextQuery(input.value);
+            problemsShown = problems.length > 0;
+            if (!problemsShown) {
+                input.validationMessage = undefined;
+                return true;
+            }
+            const more = problems.length > 1 ? ` (and ${problems.length - 1} more)` : "";
+            input.validationMessage = {
+                message: formatContextQueryProblem(input.value, problems[0]) + more,
+                severity: vscode.InputBoxValidationSeverity.Error,
+            };
+            return false;
+        }
+
+        // Problems wait until the user stops typing, but once shown they follow the text.
         input.onDidChangeValue(() => {
-            input.validationMessage = undefined;
+            clearTimeout(timer);
+            if (problemsShown) {
+                showProblems();
+            } else {
+                input.validationMessage = undefined;
+                timer = setTimeout(showProblems, CONTEXT_QUERY_CHECK_DELAY_MS);
+            }
         });
         input.onDidTriggerButton(() => finish({ back: input.value.trim() }));
         input.onDidAccept(() => {
@@ -210,9 +237,12 @@ function enterQuery(options: PickContextsOptions, initial: string): Promise<Step
                 input.validationMessage = "Enter a context query";
                 return;
             }
-            finish({ scope: { contextQuery: query } });
+            if (showProblems()) {
+                finish({ scope: { contextQuery: query } });
+            }
         });
         input.onDidHide(() => finish(undefined));
+        showProblems();
         input.show();
     });
 }

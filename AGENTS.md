@@ -73,6 +73,9 @@ npx prettier --write <file>
 - `src/symbolFiles.ts` – symbol files from the debug configuration, sent to
   the agent's memory map.
 - `src/settings.ts` – VS Code settings passed to the debug adapter.
+- `src/contextQuery.ts` – checks typed TCF context queries, including the
+  Simics `IDList` attribute (no `vscode` dependency, also used by the
+  launch configurations editor's webview).
 - `src/targetMemory/` – Target Memory panels and commands (extension side).
 - `src/webview/targetMemory/` – Target Memory UI (React), bundled to
   `out/target-memory.{js,css}`.

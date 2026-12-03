@@ -6,6 +6,10 @@ All notable changes to the Simics Target Debug extension will be documented here
 
 ### Added
 
+- Context queries are checked as you type them in the context picker and
+  the launch configurations editor. The wrong parts are marked, hovering
+  over them tells what is wrong, and a query with problems is not saved.
+  The Simics `IDList` attribute is checked too.
 - The Call Stack view shows the run control context hierarchy: each context
   with child contexts, such as a process of the Linux tracker, is a nested
   session with its threads. Turn it off with the setting

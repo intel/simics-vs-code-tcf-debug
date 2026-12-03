@@ -41,9 +41,23 @@ A context query is evaluated by the agent. Some examples:
 | `/server/**/HasState=true` | Such contexts below the top-level context named `server`.                   |
 | `ID=cpu0`                  | The context with the ID `cpu0`.                                             |
 | `ID=cpu0,HasState=true`    | The context with the ID `cpu0`, if it can run and be stopped.               |
+| `ID="board.cpu[0]"`        | The context with the ID `board.cpu[0]`.                                     |
+| `IDList="[cpu0, cpu1]"`    | The contexts `cpu0` and `cpu1`. Simics only.                                |
+
+Names and values with other characters than letters, digits and `_`, such
+as `.` and `[`, must be in double quotes. Values are compared exactly, they
+have no wildcards. `HasState` is `true` or `false`; the agent takes any
+other value, such as `True`, as `false`. In `IDList`, the whole query
+matches nothing if one of the IDs does not exist.
 
 The syntax is described with the Context Query service in the
 [TCF documentation](https://download.eclipse.org/tools/tcf/tcf-docs/).
+
+The context picker and the launch configurations editor check a query as
+you type it. When you stop typing for five seconds, or press Enter or leave
+the box, the wrong parts are marked and the problems are listed below the
+box. In the launch configurations editor, hover over a marked part to see
+what is wrong with it. A query with problems is not saved.
 
 ## The context picker
 

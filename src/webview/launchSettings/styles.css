@@ -382,6 +382,48 @@ button:disabled {
     min-width: 0;
 }
 
+.query-input {
+    position: relative;
+}
+
+/* Lies over the query box with the same text, transparent except for the marks on wrong parts. */
+.query-mirror {
+    position: absolute;
+    inset: 0;
+    box-sizing: border-box;
+    padding: 4px 6px;
+    overflow: hidden;
+    color: transparent;
+    font: inherit;
+    line-height: normal;
+    white-space: pre;
+    border: 1px solid transparent;
+    pointer-events: none;
+}
+
+.query-input input[type="text"] {
+    line-height: normal;
+}
+
+.query-problem {
+    background: color-mix(in srgb, var(--vscode-editorError-foreground) 20%, transparent);
+    text-decoration: wavy underline var(--vscode-editorError-foreground);
+    text-decoration-skip-ink: none;
+}
+
+.query-hover {
+    position: absolute;
+    top: 100%;
+    z-index: 10;
+    max-width: 360px;
+    margin-top: 2px;
+    padding: 4px 8px;
+    color: var(--vscode-editorHoverWidget-foreground);
+    background: var(--vscode-editorHoverWidget-background);
+    border: 1px solid var(--vscode-editorHoverWidget-border);
+    pointer-events: none;
+}
+
 .fold-down {
     max-width: 800px;
     margin-top: 16px;

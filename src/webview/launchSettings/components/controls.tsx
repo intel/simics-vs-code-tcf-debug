@@ -1,6 +1,7 @@
 import * as React from "react";
 import type { JsonPath } from "@/launchSettings/protocol";
 import { type ContextScope, parseContextList } from "@/contextChoices";
+import { CONTEXT_QUERY_CHECK_DELAY_MS, type ContextQueryProblem, checkContextQuery } from "@/contextQuery";
 import {
     type Field,
     type FieldKind,
@@ -376,7 +377,6 @@ const CONTEXTS_INPUT: Field = {
     kind: "string",
     default: "Separated by commas",
 };
-const QUERY_INPUT: Field = { key: "contextQuery", label: "Context Query", kind: "string" };
 
 /**
  * The contexts of a list item: all, listed IDs or names, or a context query.
@@ -434,13 +434,152 @@ function ContextScopeCell({ item, path, edit }: { item: Record<string, unknown>;
                 />
             )}
             {mode === "query" && (
-                <TextInput
-                    field={QUERY_INPUT}
+                <ContextQueryInput
                     value={"contextQuery" in scope ? scope.contextQuery : undefined}
                     path={[...path, "contextQuery"]}
-                    edit={textEditor((text) => (text.trim() ? { contextQuery: text.trim() } : { contexts: [] }))}
+                    write={(text) => write(text.trim() ? { contextQuery: text.trim() } : { contexts: [] })}
                 />
             )}
+        </div>
+    );
+}
+
+/** The text of `text`, with the parts that have problems marked for the mirror of the query box. */
+function markProblems(text: string, problems: readonly ContextQueryProblem[]): React.ReactNode[] {
+    const nodes: React.ReactNode[] = [];
+    let at = 0;
+    for (const p of problems) {
+        if (p.start < at) {
+            continue;
+        }
+        nodes.push(text.slice(at, p.start));
+        nodes.push(
+            <span key={p.start} className="query-problem" data-problem={p.message}>
+                {text.slice(p.start, p.end)}
+            </span>,
+        );
+        at = p.end;
+    }
+    nodes.push(text.slice(at));
+    return nodes;
+}
+
+/**
+ * The text box of a context query, written when it loses focus or Enter is
+ * pressed. Problems show once the user stops typing for a while or tries to
+ * write the query, and then follow the text until it is right: the wrong
+ * parts are underlined, with the problem on hover and below the box. A query
+ * with problems is not written.
+ */
+function ContextQueryInput({
+    value,
+    path,
+    write,
+}: {
+    value: string | undefined;
+    path: JsonPath;
+    write(text: string): void;
+}) {
+    const shown = value ?? "";
+    const [text, setText] = React.useState(shown);
+    const [revealed, setRevealed] = React.useState(() => checkContextQuery(shown).length > 0);
+    const [hover, setHover] = React.useState<{ message: string; left: number }>();
+    const input = React.useRef<HTMLInputElement>(null);
+    const mirror = React.useRef<HTMLDivElement>(null);
+    const timer = React.useRef<ReturnType<typeof setTimeout>>(undefined);
+    /** The text written last, so leaving the box after Enter does not write it again. */
+    const written = React.useRef<string>(undefined);
+    const problemsId = React.useId();
+    const problems = React.useMemo(() => checkContextQuery(text), [text]);
+    const visible = revealed ? problems : [];
+
+    // A new saved value replaces the text, unless it is being typed or was refused.
+    React.useEffect(() => {
+        written.current = undefined;
+        if (document.activeElement !== input.current && problems.length === 0) {
+            setText(shown);
+            setRevealed(checkContextQuery(shown).length > 0);
+        }
+    }, [shown]);
+    React.useEffect(() => () => clearTimeout(timer.current), []);
+    const syncScroll = () => {
+        if (mirror.current && input.current) {
+            mirror.current.scrollLeft = input.current.scrollLeft;
+        }
+    };
+    React.useLayoutEffect(syncScroll);
+
+    const save = () => {
+        clearTimeout(timer.current);
+        if (problems.length > 0) {
+            setRevealed(true);
+        } else if (text.trim() !== shown && text !== written.current) {
+            written.current = text;
+            write(text);
+        }
+    };
+    const showHover = (e: React.MouseEvent) => {
+        const box = e.currentTarget.getBoundingClientRect();
+        for (const span of mirror.current?.querySelectorAll<HTMLElement>("[data-problem]") ?? []) {
+            const r = span.getBoundingClientRect();
+            if (e.clientX >= Math.max(r.left, box.left) && e.clientX < Math.min(r.right, box.right)) {
+                setHover({ message: span.dataset.problem ?? "", left: Math.max(r.left, box.left) - box.left });
+                return;
+            }
+        }
+        setHover(undefined);
+    };
+
+    return (
+        <div className="input">
+            <div className="query-input">
+                <input
+                    ref={input}
+                    type="text"
+                    className={visible.length > 0 ? "invalid" : undefined}
+                    value={text}
+                    spellCheck={false}
+                    aria-label="Context Query"
+                    aria-invalid={visible.length > 0}
+                    aria-describedby={visible.length > 0 ? problemsId : undefined}
+                    data-focus={focusKey(path)}
+                    onChange={(e) => {
+                        const next = e.target.value;
+                        setText(next);
+                        clearTimeout(timer.current);
+                        if (revealed && checkContextQuery(next).length > 0) {
+                            return;
+                        }
+                        setRevealed(false);
+                        timer.current = setTimeout(() => setRevealed(true), CONTEXT_QUERY_CHECK_DELAY_MS);
+                    }}
+                    onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                            save();
+                        }
+                    }}
+                    onBlur={save}
+                    onScroll={syncScroll}
+                    onSelect={syncScroll}
+                    onMouseMove={visible.length > 0 ? showHover : undefined}
+                    onMouseLeave={() => setHover(undefined)}
+                />
+                <div ref={mirror} className="query-mirror" aria-hidden="true">
+                    {markProblems(text, visible)}
+                </div>
+                {hover && visible.length > 0 && (
+                    <div className="query-hover" role="tooltip" style={{ left: hover.left }}>
+                        {hover.message}
+                    </div>
+                )}
+            </div>
+            <div id={problemsId} className="validation" hidden={visible.length === 0}>
+                {visible.map((p) => (
+                    <div key={p.start}>
+                        &apos;{text.slice(p.start, p.end)}&apos;: {p.message}
+                    </div>
+                ))}
+            </div>
         </div>
     );
 }

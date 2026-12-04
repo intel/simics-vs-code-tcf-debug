@@ -279,6 +279,7 @@ async function addFunctionBreakpointInContext(
         const symbol = await vscode.window.showInputBox({
             title: "Add Function Breakpoint",
             prompt: `Symbol in ${describeContextScope(scope)}`,
+            ignoreFocusOut: true,
             validateInput: (value) => (!value.trim() ? "Enter a symbol or expression" : undefined),
         });
         if (!symbol?.trim()) {
@@ -493,6 +494,7 @@ function promptSymbolFilePath(workspaceFolder?: string, initialPath = ""): Promi
         const picker = vscode.window.createQuickPick<SymbolPathChoice>();
         picker.title = initialPath ? "Update Symbol File Path" : "Add Symbol File";
         picker.placeholder = "Type an agent path or select a suggested local file or folder";
+        picker.ignoreFocusOut = true;
         let finished = false;
 
         function finish(value?: string): void {
@@ -632,7 +634,7 @@ async function editSymbolFile(item?: SymbolFileViewItem): Promise<void> {
             { label: "Contexts", description: capitalize(describeContextScope(file)), field: "contexts" },
             { label: "Load Address", description: describeLoadAddress(file), field: "address" },
         ],
-        { title: "Edit Symbol Mapping", placeHolder: "Select a field to update" },
+        { title: "Edit Symbol Mapping", placeHolder: "Select a field to update", ignoreFocusOut: true },
     );
     if (!selected) {
         return;
@@ -717,6 +719,7 @@ async function promptLoadAddress(
     const mode = await vscode.window.showQuickPick(items, {
         title: "Load Address",
         placeHolder: "How are the symbols placed in memory?",
+        ignoreFocusOut: true,
     });
     if (!mode) {
         return undefined;
@@ -731,6 +734,7 @@ async function promptLoadAddress(
             ? "Address of the first loadable segment, hex or decimal (for example 0x100000)"
             : "Offset added to the file addresses, hex or decimal, may be negative (for example 0x1000 or -0x1000)",
         value: currentMode === mode.mode ? formatConfigAddress(current?.address) : "",
+        ignoreFocusOut: true,
         validateInput: (v) =>
             (absolute ? /^(0x[0-9a-f]+|\d+)$/i : /^-?\s*(0x[0-9a-f]+|\d+)$/i).test(v.trim())
                 ? undefined

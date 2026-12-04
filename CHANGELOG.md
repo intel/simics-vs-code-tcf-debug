@@ -74,6 +74,10 @@ All notable changes to the Simics Target Debug extension will be documented here
 - The Start button in TCF Launch Configurations is no longer disabled while
   any Simics Target Debug session runs, only for configurations that connect
   to an agent (host and port) that already has a session.
+- The prompts for adding and editing symbol files, the context picker and
+  the symbol prompt of function breakpoints stay open when VS Code loses
+  focus, so you can copy an address or context from another window. Press
+  Escape to cancel them.
 
 ## [0.5.0] - 2026-11-02
 

@@ -76,6 +76,7 @@ function chooseScope(options: PickContextsOptions): Promise<MenuItem["action"] |
         const picker = vscode.window.createQuickPick<MenuItem>();
         picker.title = options.title;
         picker.placeholder = "Choose the contexts it applies to";
+        picker.ignoreFocusOut = true;
         picker.matchOnDescription = true;
         const menu = scopeMenuItems(options.scope, options.contexts, options.selectedId);
         const items: MenuItem[] = menu.map(({ label, description, action }) => ({ label, description, action }));
@@ -115,6 +116,7 @@ function check(options: PickContextsOptions, initial: readonly string[]): Promis
         picker.title = options.title;
         picker.placeholder = options.placeholder ?? "Check one or more contexts";
         picker.canSelectMany = true;
+        picker.ignoreFocusOut = true;
         picker.matchOnDescription = true;
         picker.matchOnDetail = true;
         picker.buttons = [vscode.QuickInputButtons.Back];
@@ -187,6 +189,7 @@ function enterQuery(options: PickContextsOptions, initial: string): Promise<Step
         input.prompt = "TCF context query";
         input.placeholder = "Context query";
         input.value = initial;
+        input.ignoreFocusOut = true;
         input.buttons = [vscode.QuickInputButtons.Back];
         let finished = false;
 

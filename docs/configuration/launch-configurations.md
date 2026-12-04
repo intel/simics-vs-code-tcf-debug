@@ -86,7 +86,8 @@ file or rule.
   marked.
 - The **Contexts** column chooses what the row applies to: all contexts, a
   list of contexts separated by commas, or a context query, see
-  [Selecting contexts](/configuration/contexts).
+  [Selecting contexts](/configuration/contexts). The list or query is typed
+  in a box below the row.
 - **Pick Contexts...** next to it opens the
   [context picker](/configuration/contexts#the-context-picker) with the
   contexts of the target. It needs a running debug session to the agent of

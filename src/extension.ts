@@ -268,6 +268,7 @@ async function addFunctionBreakpointInContext(
         const scope = symbolFile
             ? symbolFileBreakpointScope(symbolFile.file, contexts)
             : await pickBreakpointContexts(
+                  session,
                   "Function Breakpoint Contexts",
                   contexts,
                   { contexts: selected ? [selected.id] : [] },
@@ -299,6 +300,7 @@ async function addFunctionBreakpointInContext(
 
 /** Returns the context IDs (empty for all contexts) or context query, or undefined if cancelled. */
 function pickBreakpointContexts(
+    session: vscode.DebugSession,
     title: string,
     contexts: TargetContext[],
     scope: ContextScope,
@@ -310,6 +312,7 @@ function pickBreakpointContexts(
         scope,
         selectedId: selected?.id,
         placeholder: "Check the cores to stop in",
+        session,
     });
 }
 
@@ -367,6 +370,7 @@ async function editFunctionBreakpointContexts(): Promise<void> {
         const threadId = active?.session.id === session.id ? active.threadId : undefined;
         const selected = contexts.find((context) => threadId !== undefined && context.threadId === threadId);
         const scope = await pickBreakpointContexts(
+            session,
             `Contexts for ${location}`,
             contexts,
             functionBreakpointScope(parsed),
@@ -813,6 +817,8 @@ async function promptSymbolScope(session: vscode.DebugSession, scope: ContextSco
         selectedId: contexts.find((context) => threadId !== undefined && context.threadId === threadId)?.id,
         placeholder: "Check the contexts the symbols apply to, or check none for all contexts",
         allowTyped: true,
+        session,
+        symbolFile: true,
     });
 }
 

@@ -11,7 +11,7 @@ import {
     TextInput,
     Unsupported,
 } from "./components/controls";
-import { loadState, onMessage, post, saveState } from "./vscode";
+import { loadState, onMessage, post, requestContextQueryData, requestContextQueryResult, saveState } from "./vscode";
 
 /*
  * The launch configurations form: configuration names on the left, the attributes
@@ -294,6 +294,10 @@ function Details(props: {
         openText: () => post({ type: "openText" }),
         pickContexts: (path) => post({ type: "pickContexts", ...target, path }),
         canPickContexts: state.busyAgents.includes(agentAddress(config.values)),
+        contextQueryData: (parentQuery) => requestContextQueryData(config.index, config.name, parentQuery),
+        runContextQuery: state.busyAgents.includes(agentAddress(config.values))
+            ? (query) => requestContextQueryResult(config.index, config.name, query)
+            : undefined,
     };
     const sameName = (nameCounts(props.configs).get(config.name) ?? 0) > 1;
     const known = new Set(state.fields.map((f) => fieldPath(f)[0]));

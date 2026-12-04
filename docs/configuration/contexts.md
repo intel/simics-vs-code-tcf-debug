@@ -45,10 +45,12 @@ A context query is evaluated by the agent. Some examples:
 | `IDList="[cpu0, cpu1]"`    | The contexts `cpu0` and `cpu1`. Simics only.                                |
 
 Names and values with other characters than letters, digits and `_`, such
-as `.` and `[`, must be in double quotes. Values are compared exactly, they
+as `.` and `[`, must be in double quotes. Inside them, write `"` as `\"` and
+`\` as `\\`. Values are compared exactly, they
 have no wildcards. `HasState` is `true` or `false`; the agent takes any
-other value, such as `True`, as `false`. In `IDList`, the whole query
-matches nothing if one of the IDs does not exist.
+other value, such as `True`, as `false`. In `IDList`, the IDs have no
+quotes, and the whole query matches nothing if one of the IDs does not
+exist.
 
 The syntax is described with the Context Query service in the
 [TCF documentation](https://download.eclipse.org/tools/tcf/tcf-docs/).
@@ -58,6 +60,37 @@ you type it. When you stop typing for five seconds, or press Enter or leave
 the box, the wrong parts are marked and the problems are listed below the
 box. In the launch configurations editor, hover over a marked part to see
 what is wrong with it. A query with problems is not saved.
+
+While a session to the agent runs, the agent checks the query too, shortly
+after you stop typing. A query it refuses is marked like the other
+problems. The launch configurations editor shows how many contexts the
+query selects below the box; open it to list their IDs and names. In the
+context picker, the first item tells how many.
+
+For a symbol file, they also tell which of the selected contexts get it.
+The agent adds a symbol file only to contexts with a memory map of their
+own, such as processors; threads use the memory map of their process. In
+the list, these contexts come first and are marked "gets the symbol file".
+A query that selects nothing, or no context that gets the symbol file, is
+shown as a warning.
+
+Both also suggest what to type next: `*` and `**`, the attributes the agent
+compares, such as `HasState=` and `ID=`, the names of the contexts the part
+can match, and values such as `true` and `false` for `HasState`, context IDs
+for `ID` and the IDs in an `IDList`. Names and IDs that need double quotes
+get them. An `IDList` suggests the IDs of the contexts that can run and be
+stopped, without quotes around them. It adds the `"[` when you type an ID
+without it, as in `IDList="cpu`, and the `]"` when the list is not closed
+yet. Contexts come from a running session to the agent; without one,
+only the wildcards and the attributes `ID`, `ParentID`, `ProcessID`, `Name`,
+`HasState` and `IDList` are suggested.
+
+- In the context picker, the suggestions are listed below the query. The
+  first item uses the query as typed; select a suggestion to put it in the
+  query.
+- In the launch configurations editor, the suggestions show while you type,
+  or with Ctrl+Space. Use the arrow keys and Enter or Tab to put one in the
+  query, or Escape to close the list.
 
 ## The context picker
 

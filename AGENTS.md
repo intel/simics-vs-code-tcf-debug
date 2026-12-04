@@ -73,9 +73,11 @@ npx prettier --write <file>
 - `src/symbolFiles.ts` – symbol files from the debug configuration, sent to
   the agent's memory map.
 - `src/settings.ts` – VS Code settings passed to the debug adapter.
-- `src/contextQuery.ts` – checks typed TCF context queries, including the
-  Simics `IDList` attribute (no `vscode` dependency, also used by the
-  launch configurations editor's webview).
+- `src/contextQuery.ts` – checks and completes typed TCF context queries,
+  including the Simics `IDList` attribute (no `vscode` dependency, also used
+  by the launch configurations editor's webview). The completions' contexts
+  and attributes come from the `getContextQueryData` request; the
+  `runContextQuery` request returns what the agent selects with a query.
 - `src/targetMemory/` – Target Memory panels and commands (extension side).
 - `src/webview/targetMemory/` – Target Memory UI (React), bundled to
   `out/target-memory.{js,css}`.
@@ -249,6 +251,11 @@ Works like "Load symbols" in the Eclipse TCF client:
   attaching, for each listed context, or for all contexts (`""`) with a
   `ContextQuery`. `MemoryMap.set` takes a single context, so a file with
   several contexts is set in each one's map.
+- The agent matches a region's `ContextQuery` only against memory contexts
+  (`CONTEXT_GROUP_PROCESS`, reported as a `ProcessID` equal to the ID):
+  Simics processors, OS awareness processes. Threads use their process's
+  map, so a query that selects only threads adds the file nowhere. A query
+  the agent cannot parse matches every context.
 - The region has `FileName`, plus `BaseAddress` for an offset (as Simics
   `add-symbol-file -relative` uses) or `Addr` for an absolute load address.
   The agent removes the regions when the session ends.

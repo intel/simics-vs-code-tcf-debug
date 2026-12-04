@@ -446,22 +446,20 @@ async function addSymbolFile(symbolFiles: SymbolFilesProvider): Promise<void> {
 interface SymbolPathChoice extends vscode.QuickPickItem {
     path: string;
     directory?: boolean;
-    browse?: "file" | "folder";
+    browse?: true;
 }
 
-const BROWSE_CHOICES: SymbolPathChoice[] = [
-    { label: "$(file) Browse for a File...", path: "", browse: "file", alwaysShow: true },
-    { label: "$(folder-opened) Browse for a Folder...", path: "", browse: "folder", alwaysShow: true },
-];
+const BROWSE_CHOICE: SymbolPathChoice = {
+    label: "$(file) Browse for a File...",
+    path: "",
+    browse: true,
+    alwaysShow: true,
+};
 
-async function browseSymbolPath(
-    pick: "file" | "folder",
-    typed: string,
-    workspaceFolder?: string,
-): Promise<string | undefined> {
+async function browseSymbolFile(typed: string, workspaceFolder?: string): Promise<string | undefined> {
     const uris = await vscode.window.showOpenDialog({
-        canSelectFiles: pick === "file",
-        canSelectFolders: pick === "folder",
+        canSelectFiles: true,
+        canSelectFolders: false,
         canSelectMany: false,
         defaultUri: startFolder(typed, workspaceFolder),
         openLabel: "Select",
@@ -469,31 +467,32 @@ async function browseSymbolPath(
     return uris?.[0]?.fsPath;
 }
 
+/** The typed path on this host, resolved against the workspace folder. */
+function localSymbolPath(typed: string, workspaceFolder?: string): string | undefined {
+    const value = typed.trim();
+    return !value ? undefined : path.isAbsolute(value) ? value : workspaceFolder && path.join(workspaceFolder, value);
+}
+
+function isLocalFolder(file: string | undefined): boolean {
+    try {
+        return file !== undefined && fs.statSync(file).isDirectory();
+    } catch {
+        return false;
+    }
+}
+
 // A file as defaultUri makes VS Code's simple file dialog behave like a save dialog.
 function startFolder(typed: string, workspaceFolder?: string): vscode.Uri | undefined {
-    const value = typed.trim();
-    const resolved = !value
-        ? undefined
-        : path.isAbsolute(value)
-          ? value
-          : workspaceFolder && path.join(workspaceFolder, value);
-    for (const candidate of resolved ? [resolved, path.dirname(resolved)] : []) {
-        try {
-            if (fs.statSync(candidate).isDirectory()) {
-                return vscode.Uri.file(candidate);
-            }
-        } catch {
-            // Try the next candidate.
-        }
-    }
-    return workspaceFolder ? vscode.Uri.file(workspaceFolder) : undefined;
+    const resolved = localSymbolPath(typed, workspaceFolder);
+    const folder = (resolved ? [resolved, path.dirname(resolved)] : []).find(isLocalFolder);
+    return folder ? vscode.Uri.file(folder) : workspaceFolder ? vscode.Uri.file(workspaceFolder) : undefined;
 }
 
 function promptSymbolFilePath(workspaceFolder?: string, initialPath = ""): Promise<string | undefined> {
     return new Promise((resolve) => {
         const picker = vscode.window.createQuickPick<SymbolPathChoice>();
         picker.title = initialPath ? "Update Symbol File Path" : "Add Symbol File";
-        picker.placeholder = "Type an agent path or select a suggested local file or folder";
+        picker.placeholder = "Type an agent path or select a suggested local file";
         picker.ignoreFocusOut = true;
         let finished = false;
 
@@ -509,9 +508,11 @@ function promptSymbolFilePath(workspaceFolder?: string, initialPath = ""): Promi
 
         async function update(value: string): Promise<void> {
             const typed = value.trim();
+            // A local folder is not a symbol file; the suggestions list it instead.
+            const usable = typed && !isLocalFolder(localSymbolPath(typed, workspaceFolder));
             const manual: SymbolPathChoice[] = [
-                ...(typed ? [{ label: typed, description: "Use this path", path: typed }] : []),
-                ...BROWSE_CHOICES,
+                ...(usable ? [{ label: typed, description: "Use this path", path: typed }] : []),
+                BROWSE_CHOICE,
             ];
             picker.items = manual;
             picker.busy = true;
@@ -560,11 +561,19 @@ function promptSymbolFilePath(workspaceFolder?: string, initialPath = ""): Promi
                 const typed = picker.value;
                 finished = true;
                 picker.dispose();
-                resolve(browseSymbolPath(selected.browse, typed, workspaceFolder));
+                resolve(browseSymbolFile(typed, workspaceFolder));
             } else if (selected?.directory) {
                 picker.value = selected.path + path.sep;
-            } else if (selected?.path || picker.value.trim()) {
-                finish(selected?.path ?? picker.value.trim());
+            } else {
+                const chosen = selected?.path ?? picker.value.trim();
+                if (!chosen) {
+                    return;
+                }
+                if (!isLocalFolder(localSymbolPath(chosen, workspaceFolder))) {
+                    finish(chosen);
+                } else if (!chosen.endsWith(path.sep)) {
+                    picker.value = chosen + path.sep;
+                }
             }
         });
         picker.onDidHide(() => finish());

@@ -65,9 +65,8 @@ from the Command Palette. Enter:
 - The path as seen by the agent. Relative paths are resolved against the
   debug session's workspace folder. As you type the path, local files and
   folders are suggested; select a folder to list it, or `..` for its parent
-  folder. **Browse for a File...** and **Browse for a Folder...** open the
-  file dialog. Enter a path directly if the file is only available to the
-  agent.
+  folder. **Browse for a File...** opens the file dialog. Enter a path
+  directly if the file is only available to the agent.
 - The contexts the symbols apply to, with the
   [context picker](/configuration/contexts#the-context-picker).
 - How the symbols are placed: the file addresses, a relocation offset (like

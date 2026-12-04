@@ -754,7 +754,7 @@ try {
     const table = form.locator(".object-list").first();
     const th = await table.locator("th", { hasText: "Contexts" }).boundingBox();
     const column = [th];
-    for (const cell of await table.locator(".context-scope").all()) {
+    for (const cell of await table.locator(".context-scope, .context-scope-text").all()) {
         column.push(await cell.boundingBox());
     }
     remove = await callouts(

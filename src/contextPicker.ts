@@ -8,6 +8,19 @@ import {
     pickedValues,
     scopeMenuItems,
 } from "./contextChoices";
+import {
+    CONTEXT_QUERY_AGENT_DELAY_MS,
+    CONTEXT_QUERY_CHECK_DELAY_MS,
+    ContextQueryCompletion,
+    ContextQueryData,
+    ContextQueryResult,
+    DEFAULT_QUERY_ATTRIBUTES,
+    checkContextQuery,
+    contextQueryCompletionPoint,
+    contextQueryCompletions,
+    describeContextQueryResult,
+    formatContextQueryProblem,
+} from "./contextQuery";
 
 /**
  * The contexts of a session to pick from: the cores (contexts with state),
@@ -18,6 +31,44 @@ export function listContexts(session: vscode.DebugSession, includeContainers = f
         "getFunctionBreakpointContexts",
         includeContainers ? { includeContainers: true } : undefined,
     ) as Promise<TargetContext[]>;
+}
+
+/**
+ * Returns what to complete a context query with in `session`, for a part
+ * after `parentQuery`. Without a session, or if it fails, only the attributes
+ * that most agents have are offered.
+ */
+export async function contextQueryData(
+    session: vscode.DebugSession | undefined,
+    parentQuery: string,
+): Promise<ContextQueryData> {
+    try {
+        if (session) {
+            return (await session.customRequest("getContextQueryData", { parentQuery })) as ContextQueryData;
+        }
+    } catch {
+        // Completions are only a help, the query can still be typed.
+    }
+    return { attributes: DEFAULT_QUERY_ATTRIBUTES, contexts: [] };
+}
+
+/**
+ * Returns the contexts the agent of `session` selects with `query`, or why
+ * it refuses the query; undefined without a session or if the agent cannot
+ * tell.
+ */
+export async function runContextQuery(
+    session: vscode.DebugSession | undefined,
+    query: string,
+): Promise<ContextQueryResult | undefined> {
+    try {
+        if (session) {
+            return (await session.customRequest("runContextQuery", { query })) as ContextQueryResult;
+        }
+    } catch {
+        // The query is still checked without the agent.
+    }
+    return undefined;
 }
 
 export interface PickContextsOptions {
@@ -34,6 +85,10 @@ export interface PickContextsOptions {
     allowTyped?: boolean;
     /** Typed text is a context ID only, not a name. */
     idsOnly?: boolean;
+    /** The session whose contexts and query attributes complete a context query. */
+    session?: vscode.DebugSession;
+    /** The contexts are those of a symbol file, so a query tells which of them get it. */
+    symbolFile?: boolean;
 }
 
 /** The scope picked, Back, or undefined when cancelled. */
@@ -180,39 +235,168 @@ function check(options: PickContextsOptions, initial: readonly string[]): Promis
     });
 }
 
+type QueryItem = vscode.QuickPickItem & {
+    /** Accepting the item uses the typed query. */
+    use?: true;
+    /** Accepting the item puts it in the query, at `start` to `end`. */
+    completion?: ContextQueryCompletion & { start: number; end: number };
+};
+
+/**
+ * Asks for a context query. The first item uses the typed query, or shows
+ * its first problem; with a session it also tells what the agent selects
+ * with the query. The items below it complete the name or value being
+ * typed, from the session's contexts and the attributes its agent compares.
+ */
 function enterQuery(options: PickContextsOptions, initial: string): Promise<Step<string>> {
     return new Promise((resolve) => {
-        const input = vscode.window.createInputBox();
-        input.title = options.title;
-        input.prompt = "TCF context query";
-        input.placeholder = "Context query";
-        input.value = initial;
-        input.buttons = [vscode.QuickInputButtons.Back];
+        const picker = vscode.window.createQuickPick<QueryItem>();
+        picker.title = options.title;
+        picker.placeholder = "TCF context query, for example **/HasState=true";
+        picker.value = initial;
+        picker.buttons = [vscode.QuickInputButtons.Back];
         let finished = false;
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        let agentTimer: ReturnType<typeof setTimeout> | undefined;
+        let problemsShown = false;
+        let emptyShown = false;
+        let completions: QueryItem[] = [];
+        /** What the agent made of the query, while it is the typed one. */
+        let agent: { query: string; result: ContextQueryResult } | undefined;
+        /** Increased for each change of the text, so that completions for older text are dropped. */
+        let generation = 0;
+        const cache = new Map<string, Promise<ContextQueryData>>();
+        const data = (parentQuery: string) => {
+            let result = cache.get(parentQuery);
+            if (!result) {
+                result = contextQueryData(options.session, parentQuery);
+                cache.set(parentQuery, result);
+            }
+            return result;
+        };
 
         function finish(step: Step<string>): void {
             if (finished) {
                 return;
             }
             finished = true;
-            input.hide();
-            input.dispose();
+            clearTimeout(timer);
+            clearTimeout(agentTimer);
+            picker.hide();
+            picker.dispose();
             resolve(step);
         }
 
-        input.onDidChangeValue(() => {
-            input.validationMessage = undefined;
-        });
-        input.onDidTriggerButton(() => finish({ back: input.value.trim() }));
-        input.onDidAccept(() => {
-            const query = input.value.trim();
-            if (!query) {
-                input.validationMessage = "Enter a context query";
+        /** The agent's reason to refuse the typed query, if it has answered for it. */
+        function agentError(query: string): string | undefined {
+            return agent?.query === query ? agent.result.error : undefined;
+        }
+
+        function showItems(): void {
+            const query = picker.value;
+            const problems = problemsShown ? checkContextQuery(query) : [];
+            const refused = problemsShown ? agentError(query.trim()) : undefined;
+            let first: QueryItem | undefined;
+            if (problems.length > 0) {
+                const more = problems.length > 1 ? ` (and ${problems.length - 1} more)` : "";
+                first = { label: `$(error) ${formatContextQueryProblem(query, problems[0])}${more}` };
+            } else if (refused !== undefined) {
+                first = { label: `$(error) The agent refuses the query: ${refused}` };
+            } else if (query.trim()) {
+                const result = agent?.query === query.trim() && !agent.result.error ? agent.result : undefined;
+                first = {
+                    label: query.trim(),
+                    description: "Use this query",
+                    ...(result && { detail: describeContextQueryResult(result, options.symbolFile) }),
+                    use: true,
+                };
+            } else if (emptyShown) {
+                first = { label: "$(error) Enter a context query" };
+            }
+            picker.items = [...(first ? [{ ...first, alwaysShow: true }] : []), ...completions];
+        }
+
+        /** Asks the agent what the typed query selects once the user stops typing. */
+        function askAgent(): void {
+            clearTimeout(agentTimer);
+            const query = picker.value.trim();
+            if (!options.session || !query || checkContextQuery(query).length > 0) {
                 return;
             }
-            finish({ scope: { contextQuery: query } });
+            agentTimer = setTimeout(() => {
+                void runContextQuery(options.session, query).then((result) => {
+                    if (!finished && picker.value.trim() === query) {
+                        agent = result && { query, result };
+                        showItems();
+                    }
+                });
+            }, CONTEXT_QUERY_AGENT_DELAY_MS);
+        }
+
+        async function complete(): Promise<void> {
+            const current = ++generation;
+            const text = picker.value;
+            const point = contextQueryCompletionPoint(text, text.length);
+            const found = point ? contextQueryCompletions(point, await data(point.parentQuery)) : [];
+            if (current !== generation || finished || !point) {
+                return;
+            }
+            completions = found.map((c) => ({
+                label: c.label,
+                description: c.detail,
+                alwaysShow: true,
+                completion: { ...c, start: point.start, end: point.end },
+            }));
+            showItems();
+        }
+
+        // Problems wait until the user stops typing, but once shown they follow the text.
+        function changed(): void {
+            clearTimeout(timer);
+            emptyShown = false;
+            completions = [];
+            if (!problemsShown || (checkContextQuery(picker.value).length === 0 && !agentError(picker.value.trim()))) {
+                problemsShown = false;
+                timer = setTimeout(() => {
+                    problemsShown = true;
+                    showItems();
+                }, CONTEXT_QUERY_CHECK_DELAY_MS);
+            }
+            showItems();
+            askAgent();
+            void complete();
+        }
+
+        picker.onDidChangeValue(changed);
+        picker.onDidTriggerButton(() => finish({ back: picker.value.trim() }));
+        picker.onDidAccept(() => {
+            const item = picker.activeItems[0];
+            const text = picker.value;
+            if (item?.completion) {
+                const { start, end, text: inserted } = item.completion;
+                picker.value = text.slice(0, start) + inserted + text.slice(end);
+                changed();
+                return;
+            }
+            if (item && !item.use) {
+                return;
+            }
+            const query = text.trim();
+            if (!query) {
+                emptyShown = true;
+            } else if (checkContextQuery(query).length === 0 && agentError(query) === undefined) {
+                finish({ scope: { contextQuery: query } });
+                return;
+            }
+            clearTimeout(timer);
+            problemsShown = true;
+            showItems();
         });
-        input.onDidHide(() => finish(undefined));
-        input.show();
+        picker.onDidHide(() => finish(undefined));
+        problemsShown = checkContextQuery(initial).length > 0;
+        showItems();
+        askAgent();
+        void complete();
+        picker.show();
     });
 }

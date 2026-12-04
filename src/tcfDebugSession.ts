@@ -54,6 +54,13 @@ import {
     symbolFileMapContexts,
 } from "./symbolFiles";
 import { describeContextScope } from "./contextChoices";
+import {
+    ContextQueryData,
+    ContextQueryResult,
+    DEFAULT_QUERY_ATTRIBUTES,
+    contextQueryMatches,
+    partContextsQuery,
+} from "./contextQuery";
 import { toBigInt } from "./tcf/json";
 import { scanMemory } from "./shared/targetMemory/search";
 import * as req from "./tcfRequests";
@@ -652,6 +659,34 @@ export class TcfDebugSession extends DebugSession {
                     };
                 });
             });
+            return;
+        }
+        if (command === "getContextQueryData") {
+            await this.handle(
+                response,
+                async () => {
+                    const parentQuery =
+                        typeof args === "object" && args !== null && "parentQuery" in args
+                            ? args.parentQuery
+                            : undefined;
+                    response.body = await this.contextQueryData(typeof parentQuery === "string" ? parentQuery : "");
+                },
+                false,
+            );
+            return;
+        }
+        if (command === "runContextQuery") {
+            await this.handle(
+                response,
+                async () => {
+                    const query = typeof args === "object" && args !== null && "query" in args ? args.query : undefined;
+                    if (typeof query !== "string") {
+                        throw new Error("runContextQuery needs a query");
+                    }
+                    response.body = await this.runContextQuery(query);
+                },
+                false,
+            );
             return;
         }
         if (command === "getMissingSources") {
@@ -2314,6 +2349,55 @@ export class TcfDebugSession extends DebugSession {
             }
         }
         return undefined;
+    }
+
+    /**
+     * Returns the attributes and contexts to complete a context query with,
+     * and the contexts a part after `parentQuery` can select.
+     */
+    private async contextQueryData(parentQuery: string): Promise<ContextQueryData> {
+        const strings = (value: unknown) =>
+            Array.isArray(value) && value.every((v) => typeof v === "string") ? value : undefined;
+        const data: ContextQueryData = {
+            attributes: DEFAULT_QUERY_ATTRIBUTES,
+            contexts: this.contextOrder.map((id) => {
+                const ctx = this.contexts.get(id);
+                return { id, name: ctx?.Name, ...(ctx?.HasState && { hasState: true }) };
+            }),
+        };
+        const channel = this.channel;
+        if (!channel?.hasService("ContextQuery")) {
+            return data;
+        }
+        const [names] = await channel.command("ContextQuery", "getAttrNames").catch(() => [undefined]);
+        data.attributes = strings(names) ?? data.attributes;
+        const query = partContextsQuery(parentQuery);
+        if (query !== undefined) {
+            const [ids] = await channel.command("ContextQuery", "query", query).catch(() => [undefined]);
+            data.partContextIds = strings(ids);
+        }
+        return data;
+    }
+
+    /** Returns the contexts the agent selects with `query`, or the agent's reason to refuse it. */
+    private async runContextQuery(query: string): Promise<ContextQueryResult> {
+        const channel = this.channel;
+        if (!channel?.hasService("ContextQuery")) {
+            throw new Error("The TCF agent does not provide the ContextQuery service");
+        }
+        let ids: unknown;
+        try {
+            [ids] = await channel.command("ContextQuery", "query", query);
+        } catch (err) {
+            if (err instanceof TcfError && !err.unsupported && err.data !== undefined) {
+                return { error: formatTcfError(err.data), matches: [] };
+            }
+            throw err;
+        }
+        if (!Array.isArray(ids) || !ids.every((id) => typeof id === "string")) {
+            throw new Error("Invalid ContextQuery.query response");
+        }
+        return { matches: contextQueryMatches(ids, (id) => this.contexts.get(id), this.contextOrder) };
     }
 
     /** Full name of a context, built from the names of its ancestors. */

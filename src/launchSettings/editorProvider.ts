@@ -15,8 +15,8 @@ import {
 } from "./launchJson";
 import { isContextSession } from "@/contextSessionManager";
 import { TargetContext } from "@/contextChoices";
-import { listContexts, pickContexts } from "@/contextPicker";
-import { StateMessage, WebviewMessage } from "./protocol";
+import { contextQueryData, listContexts, pickContexts, runContextQuery } from "@/contextPicker";
+import { ContextQueryDataMessage, ContextQueryResultMessage, StateMessage, WebviewMessage } from "./protocol";
 import {
     Field,
     agentAddress,
@@ -168,6 +168,15 @@ class LaunchSettingsEditorProvider implements vscode.CustomTextEditorProvider {
                 }
             }),
             webview.onDidReceiveMessage((message: WebviewMessage) => {
+                // Not queued, so that completions do not wait for edits to be saved.
+                if (message.type === "contextQueryData") {
+                    void answerContextQueryData(document, message).then((reply) => webview.postMessage(reply));
+                    return;
+                }
+                if (message.type === "runContextQuery") {
+                    void answerRunContextQuery(document, message).then((reply) => webview.postMessage(reply));
+                    return;
+                }
                 queue = queue
                     .then(() =>
                         this.handle(
@@ -308,6 +317,39 @@ class LaunchSettingsEditorProvider implements vscode.CustomTextEditorProvider {
     }
 }
 
+/** Returns the session to the agent of the configuration at `index` named `name`, if one runs. */
+function agentSession(document: vscode.TextDocument, index: number, name: string): vscode.DebugSession | undefined {
+    const config = readConfigurations(document.getText()).configurations?.find(
+        (c) => c.index === index && c.name === name,
+    );
+    const agent = config && agentAddress(config.values);
+    return [...tcfSessions].find((s) => agentAddress(s.configuration) === agent);
+}
+
+/**
+ * Returns what to complete a context query of the configuration with, from a
+ * session to its agent if one runs.
+ */
+async function answerContextQueryData(
+    document: vscode.TextDocument,
+    message: Extract<WebviewMessage, { type: "contextQueryData" }>,
+): Promise<ContextQueryDataMessage> {
+    return {
+        type: "contextQueryData",
+        requestId: message.requestId,
+        data: await contextQueryData(agentSession(document, message.index, message.name), message.parentQuery),
+    };
+}
+
+/** Returns what a session to the configuration's agent selects with the query, if one runs. */
+async function answerRunContextQuery(
+    document: vscode.TextDocument,
+    message: Extract<WebviewMessage, { type: "runContextQuery" }>,
+): Promise<ContextQueryResultMessage> {
+    const result = await runContextQuery(agentSession(document, message.index, message.name), message.query);
+    return { type: "contextQueryResult", requestId: message.requestId, ...(result && { result }) };
+}
+
 /**
  * Lets the user pick the contexts of the list item at `path`, such as a
  * symbol file, from those of a running session to the configuration's agent.
@@ -356,6 +398,8 @@ async function pickItemContexts(
         placeholder: "Check the contexts",
         allowTyped: true,
         idsOnly: itemPath[0] === "pathMap",
+        session,
+        symbolFile: itemPath[0] === "symbolFiles",
     });
     if (scope === undefined) {
         return;

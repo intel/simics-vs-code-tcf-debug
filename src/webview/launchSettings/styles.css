@@ -246,12 +246,12 @@ input.invalid {
     border-color: var(--vscode-inputValidation-errorBorder);
 }
 
-/* While the user is still editing a table row, its problems wait until focus leaves the row. */
-.object-list tr:focus-within .problem input[type="text"] {
+/* While the user is still editing a list item, its problems wait until focus leaves the item. */
+.object-list tbody:focus-within .problem input[type="text"] {
     border-color: var(--vscode-settings-textInputBorder, var(--vscode-input-border, transparent));
 }
 
-.object-list tr:focus-within .problem-text {
+.object-list tbody:focus-within .problem-text {
     display: none;
 }
 
@@ -361,7 +361,6 @@ button:disabled {
 }
 
 /* The first property is usually a path, give it the most room. */
-.object-list td:first-child,
 .object-list th:first-child {
     width: 45%;
 }
@@ -371,15 +370,134 @@ button:disabled {
     max-width: none;
 }
 
-.context-scope {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-}
-
 .context-scope select {
     flex: 1;
     min-width: 0;
+}
+
+.query-input {
+    position: relative;
+}
+
+/* Lies over the query box with the same text, transparent except for the marks on wrong parts. */
+.query-mirror {
+    position: absolute;
+    inset: 0;
+    box-sizing: border-box;
+    padding: 4px 6px;
+    overflow: hidden;
+    color: transparent;
+    font: inherit;
+    line-height: normal;
+    white-space: pre;
+    border: 1px solid transparent;
+    pointer-events: none;
+}
+
+.query-input input[type="text"] {
+    line-height: normal;
+}
+
+.query-problem {
+    background: color-mix(in srgb, var(--vscode-editorError-foreground) 20%, transparent);
+    text-decoration: wavy underline var(--vscode-editorError-foreground);
+    text-decoration-skip-ink: none;
+}
+
+.query-hover {
+    position: absolute;
+    top: 100%;
+    z-index: 10;
+    max-width: 360px;
+    margin-top: 2px;
+    padding: 4px 8px;
+    color: var(--vscode-editorHoverWidget-foreground);
+    background: var(--vscode-editorHoverWidget-background);
+    border: 1px solid var(--vscode-editorHoverWidget-border);
+    pointer-events: none;
+}
+
+.query-suggest {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    z-index: 10;
+    min-width: 100%;
+    max-width: 600px;
+    max-height: 240px;
+    margin: 2px 0 0;
+    padding: 0;
+    overflow-y: auto;
+    list-style: none;
+    color: var(--vscode-editorSuggestWidget-foreground);
+    background: var(--vscode-editorSuggestWidget-background);
+    border: 1px solid var(--vscode-editorSuggestWidget-border);
+}
+
+.query-suggest li {
+    display: flex;
+    gap: 12px;
+    justify-content: space-between;
+    padding: 2px 6px;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.query-suggest li:hover {
+    background: var(--vscode-list-hoverBackground);
+}
+
+.query-suggest li[aria-selected="true"] {
+    color: var(--vscode-editorSuggestWidget-selectedForeground);
+    background: var(--vscode-editorSuggestWidget-selectedBackground);
+}
+
+.suggest-label {
+    font-family: var(--vscode-editor-font-family);
+}
+
+.suggest-detail {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    opacity: 0.7;
+}
+
+.query-matches {
+    margin-top: 4px;
+    color: var(--vscode-descriptionForeground);
+}
+
+.query-matches.note {
+    color: var(--vscode-editorWarning-foreground);
+}
+
+.query-matches > summary {
+    cursor: pointer;
+    user-select: none;
+}
+
+.query-matches ul {
+    max-height: 240px;
+    margin: 2px 0 0;
+    padding: 0 0 0 16px;
+    overflow-y: auto;
+    list-style: none;
+    color: var(--vscode-foreground);
+}
+
+.query-matches li {
+    display: flex;
+    gap: 12px;
+    white-space: nowrap;
+}
+
+.match-mark {
+    color: var(--vscode-descriptionForeground);
+    font-style: italic;
+}
+
+.match-more {
+    padding-left: 16px;
 }
 
 .fold-down {

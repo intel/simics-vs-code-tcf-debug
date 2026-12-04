@@ -47,6 +47,7 @@ export async function promptPathMapScope(
         placeholder: "Check the contexts the rule applies to",
         allowTyped: true,
         idsOnly: true,
+        session,
     });
     if (scope === undefined) {
         return undefined;

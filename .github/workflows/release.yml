@@ -100,7 +100,9 @@ jobs:
               run: sed -i '/^## \[Unreleased\]$/,/^$/{/^## \[Unreleased\]$/d;/^$/d;}' CHANGELOG.md
 
             - name: Generate SPDX SBOM
-              run: npm sbom --sbom-format=spdx --omit=dev --package-lock-only > sbom.spdx.json
+              run: |
+                set -euo pipefail
+                npm sbom --sbom-format=spdx --package-lock-only | node scripts/sbom-runtime.mjs > sbom.spdx.json
 
             - name: Package extension
               run: npm run package -- --out "simics-target-debug-${{ steps.version.outputs.new_version }}.vsix"

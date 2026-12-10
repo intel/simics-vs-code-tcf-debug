@@ -1,17 +1,19 @@
 name: Release
-run-name: Release (${{ inputs.bump }}${{ inputs.dry_run && ', dry run' || '' }})
+run-name: Release (${{ inputs.release-type }}${{ inputs.dry_run && ', dry run' || '' }})
 
 on:
     workflow_dispatch:
         inputs:
-            bump:
-                description: Version bump level
+            release-type:
+                description: The type of version bump to apply for the release. 'pre-release' will do a patch release on the next odd minor.
                 required: true
                 type: choice
+                default: pre-release
                 options:
-                    - patch
-                    - minor
-                    - major
+                    - pre-release
+                    - stable-patch
+                    - stable-minor
+                    - stable-major
             dry_run:
                 description: Build and preview without pushing or publishing
                 type: boolean
@@ -48,25 +50,33 @@ jobs:
                   node-version: "24"
                   package-manager-cache: false
 
+            - run: npm ci
+            - run: npm run typecheck
+            - run: npm test
+
+            # Marketplace does not support SemVer pre-release suffixes and
+            # requires distinct versions for stable and pre-release builds.
+            # We work around it using even/odd minor versions (for
+            # stable/pre-release respectively) and query for the next unused
+            # patch.
+            - name: Query Marketplace versions
+              if: ${{ inputs.release-type == 'pre-release' }}
+              run: |
+                  npx -q --no-install vsce show intel-simics.simics-target-debug --json > "$RUNNER_TEMP/marketplace-versions.json"
+
             - name: Compute new version
               id: version
               env:
-                  BUMP: ${{ inputs.bump }}
+                  RELEASE_TYPE: ${{ inputs.release-type }}
               run: |
                   current=$(node -p "require('./package.json').version")
-                  IFS='.' read -r major minor patch <<< "$current"
-                  case "$BUMP" in
-                    major) major=$((major + 1)); minor=0; patch=0 ;;
-                    minor) minor=$((minor + 1)); patch=0 ;;
-                    patch) patch=$((patch + 1)) ;;
-                    *) echo "::error::Invalid version bump '$BUMP'"; exit 1 ;;
-                  esac
-                  new_version="${major}.${minor}.${patch}"
+                  new_version=$(node src/scripts/release-version.mts "$current" "$RELEASE_TYPE" "$RUNNER_TEMP/marketplace-versions.json")
                   echo "new_version=$new_version" >> "$GITHUB_OUTPUT"
                   echo "tag=v$new_version" >> "$GITHUB_OUTPUT"
                   echo "::notice::Bumping $current to $new_version"
 
             - name: Check tag does not already exist
+              if: ${{ inputs.release-type != 'pre-release' }}
               run: |
                   if git rev-parse --verify "refs/tags/${{ steps.version.outputs.tag }}" >/dev/null 2>&1; then
                     echo "::error::Tag '${{ steps.version.outputs.tag }}' already exists"
@@ -85,17 +95,15 @@ jobs:
                   grep -q "^## \[${{ steps.version.outputs.new_version }}\] - $date$" CHANGELOG.md
 
             - name: Commit version bump
+              if: ${{ inputs.release-type != 'pre-release' }}
+              env:
+                  RELEASE_TYPE: ${{ inputs.release-type }}
               run: |
                   git config user.name "github-actions[bot]"
                   git config user.email "github-actions[bot]@users.noreply.github.com"
                   git add package.json package-lock.json CHANGELOG.md
-                  git commit -m "Bump ${{ inputs.bump }} for ${{ steps.version.outputs.tag }} release"
-
-            - run: npm ci
-
-            - run: npm run typecheck
-
-            - run: npm test
+                  bump="${RELEASE_TYPE#stable-}"
+                  git commit -m "Bump ${bump} for ${{ steps.version.outputs.tag }} release"
 
             - name: Strip Unreleased header for packaging
               run: sed -i '/^## \[Unreleased\]$/,/^$/{/^## \[Unreleased\]$/d;/^$/d;}' CHANGELOG.md
@@ -112,9 +120,14 @@ jobs:
 
             - name: Package extension
               run: |
-                npm run package -- --out "$VSIX_PATH"
+                args=(--out "$VSIX_PATH")
+                if [[ "${{ inputs.release-type }}" == "pre-release" ]]; then
+                  args+=("--pre-release")
+                fi
+                npm run package -- "${args[@]}"
 
             - name: Build release notes
+              if: ${{ inputs.release-type != 'pre-release' }}
               env:
                   GH_TOKEN: ${{ github.token }}
               run: |
@@ -122,7 +135,7 @@ jobs:
                   cat "$RUNNER_TEMP/release-notes.md" >> "$GITHUB_STEP_SUMMARY"
 
             - name: Push main and tag
-              if: ${{ !inputs.dry_run }}
+              if: ${{ !inputs.dry_run && inputs.release-type != 'pre-release' }}
               run: |
                   git tag "${{ steps.version.outputs.tag }}"
                   git push --atomic origin main "${{ steps.version.outputs.tag }}"

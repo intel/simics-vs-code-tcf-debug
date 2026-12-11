@@ -2,6 +2,7 @@
     "name": "simics-target-debug",
     "displayName": "Simics Target Debug",
     "description": "Debug targets through a Target Communication Framework (TCF) agent, such as the Simics TCF agent.",
+    "icon": "media/icon.png",
     "version": "0.6.0",
     "publisher": "intel-corporation",
     "private": true,

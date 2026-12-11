@@ -79,6 +79,6 @@ All notable changes to the Simics Target Debug extension will be documented here
   focus, so you can copy an address or context from another window. Press
   Escape to cancel them.
 
-## [0.5.0] - 2026-11-02
+## [0.6.0] - 2026-11-02
 
 Initial release.

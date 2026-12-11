@@ -64,6 +64,9 @@ All notable changes to the Simics Target Debug extension will be documented here
 
 ### Fixed
 
+- The extension ID has been corrected from `intel-simics.simics-target-debug` to
+  `intel-corporation.simics-target-debug`. VS Code sees it as a new extension:
+  uninstall the old one.
 - Source breakpoints no longer get a `target=` prefix on their file name
   when the agent has a path map rule for the target file system, such as
   `add-pathmap-entry "target=/host" ...` for binaries found by the Linux

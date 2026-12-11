@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync, type SpawnSyncReturns } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import type { ReleaseBump } from "../scripts/release-version.mts";
 
@@ -73,9 +74,19 @@ test("pre-releases require Marketplace versions input", () => {
     assert.match(result.stderr, /Marketplace versions file is required/);
 });
 
-test("unknown bump choices fail with an explicit error", () => {
-    const args = [script, "0.6.0", "pre_release"];
-    const result = spawnSync(process.execPath, args, { encoding: "utf8" });
-    assert.notEqual(result.status, 0);
-    assert.match(result.stderr, /Invalid version bump: pre_release/);
+test("Invalid inputs", () => {
+    test("unknown bump choices fail with an explicit error", () => {
+        const args = [script, "0.6.0", "pre_release"];
+        const result = spawnSync(process.execPath, args, { encoding: "utf8" });
+        assert.notEqual(result.status, 0);
+        assert.match(result.stderr, /Invalid version bump: pre_release/);
+    });
+
+    test("the version in package.json has an even minor number (stable release)", () => {
+        const packageJson = readFileSync("package.json", "utf8");
+        const { version: currentVersion } = JSON.parse(packageJson);
+        const minor = Number(currentVersion.split(".")[1]);
+        const isEven = minor % 2 === 0;
+        assert.ok(isEven, "The current package.json version's minor is not a stable (even) number");
+    });
 });

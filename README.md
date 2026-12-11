@@ -17,6 +17,12 @@ Debug software running in Simics, or on any other
 The extension uses only standard TCF services, so Simics-specific features
 (the Simics CLI and snapshots) are simply unavailable on other agents.
 
+## Installation
+
+Install [Simics Target Debug][marketplace] from the Visual Studio Marketplace,
+or search for **Simics Target Debug** in VS Code's Extensions view and click
+**Install**.
+
 ## Documentation
 
 The user guide is at <https://intel.github.io/simics-vs-code-tcf-debug/>.
@@ -104,6 +110,7 @@ describes.
 
 
 <!-- REFERENCES -->
+[marketplace]: https://marketplace.visualstudio.com/items?itemName=intel-corporation.simics-target-debug
 [getting-started]: https://intel.github.io/simics-vs-code-tcf-debug/getting-started.html
 [call-stack]: https://intel.github.io/simics-vs-code-tcf-debug/debugging/call-stack.html
 [stepping]: https://intel.github.io/simics-vs-code-tcf-debug/debugging/stepping.html

@@ -10,25 +10,18 @@ running debug session.
 - VS Code 1.90 or later.
 - A target with a TCF agent that VS Code can reach over TCP, for example a
   Simics session.
-- Node.js 24 or later and npm, to build the extension.
 
 ## Install the extension
 
-The extension is installed from a `.vsix` file that you build from the
-[repository](https://github.com/intel/simics-vs-code-tcf-debug). Clone it,
-then run these commands from its root directory:
+Install [Simics Target Debug](https://marketplace.visualstudio.com/items?itemName=intel-corporation.simics-target-debug)
+from the Visual Studio Marketplace. You do not need to build the extension
+or install Node.js and npm.
 
-```sh
-npm ci
-npm run package
-```
+To install it from within VS Code:
 
-This creates `simics-target-debug-<version>.vsix`. Install it in VS Code:
-
-1. Press <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>P</kbd> to open the
-   Command Palette.
-2. Run **Extensions: Install from VSIX...**.
-3. Select the generated `.vsix` file.
+1. Open the **Extensions** view.
+2. Search for `@id:intel-corporation.simics-target-debug`.
+3. Select **Simics Target Debug** and click **Install**.
 
 ## Start the TCF agent
 

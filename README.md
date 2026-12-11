@@ -23,6 +23,8 @@ Install [Simics Target Debug][marketplace] from the Visual Studio Marketplace,
 or search for **Simics Target Debug** in VS Code's Extensions view and click
 **Install**.
 
+Stable releases have even minor versions, such as `0.6.x` or `0.8.x` while pre-releases have odd minor versions.
+
 ## Documentation
 
 The user guide is at <https://intel.github.io/simics-vs-code-tcf-debug/>.

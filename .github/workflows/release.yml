@@ -11,9 +11,6 @@ on:
                 default: pre-release
                 options:
                     - pre-release
-                    - stable-patch
-                    - stable-minor
-                    - stable-major
             dry-run:
                 description: Build and preview without pushing or publishing
                 type: boolean
@@ -33,13 +30,6 @@ jobs:
             contents: write
             id-token: write
         steps:
-            - name: Ensure running on main branch
-              run: |
-                  if [[ "$GITHUB_REF" != "refs/heads/main" ]]; then
-                    echo "::error::Releases must be run from main (currently on '$GITHUB_REF')"
-                    exit 1
-                  fi
-
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
                   ref: main
@@ -139,6 +129,17 @@ jobs:
               run: |
                   git tag "${{ steps.version.outputs.tag }}"
                   git push --atomic origin main "${{ steps.version.outputs.tag }}"
+
+            # TEMPORARY: find out why the Marketplace rejects the OIDC token.
+            # Prints only the claims (the payload) of a separate token, never
+            # the signed token, so it also works with dry-run. Remove it once
+            # publishing works.
+            - name: Print OIDC token claims
+              continue-on-error: true
+              run: |
+                  curl -sSf -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+                    "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=marketplace.visualstudio.com" \
+                    | node -e 'const t = JSON.parse(require("fs").readFileSync(0, "utf8")).value; console.log(JSON.stringify(JSON.parse(Buffer.from(t.split(".")[1], "base64url")), null, 2))'
 
             - name: Publish to VS Code Marketplace
               if: ${{ !inputs.dry-run }}

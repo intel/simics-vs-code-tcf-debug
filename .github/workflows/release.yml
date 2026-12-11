@@ -102,7 +102,7 @@ jobs:
             - name: Generate SPDX SBOM
               run: |
                 set -euo pipefail
-                npm sbom --sbom-format=spdx --package-lock-only | node scripts/sbom-runtime.mjs > sbom.spdx.json
+                npm sbom --sbom-format=spdx --sbom-type=application --package-lock-only | node scripts/sbom-runtime.mjs > sbom.spdx.json
 
             - name: Package extension
               run: npm run package -- --out "simics-target-debug-${{ steps.version.outputs.new_version }}.vsix"

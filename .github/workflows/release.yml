@@ -1,5 +1,5 @@
 name: Release
-run-name: Release (${{ inputs.release-type }}${{ inputs.dry_run && ', dry run' || '' }})
+run-name: Release (${{ inputs.release-type }}${{ inputs.dry-run && ', dry run' || '' }})
 
 on:
     workflow_dispatch:
@@ -14,7 +14,7 @@ on:
                     - stable-patch
                     - stable-minor
                     - stable-major
-            dry_run:
+            dry-run:
                 description: Build and preview without pushing or publishing
                 type: boolean
                 default: false
@@ -135,11 +135,11 @@ jobs:
                   cat "$RUNNER_TEMP/release-notes.md" >> "$GITHUB_STEP_SUMMARY"
 
             - name: Push main and tag
-              if: ${{ !inputs.dry_run && inputs.release-type != 'pre-release' }}
+              if: ${{ !inputs.dry-run && inputs.release-type != 'pre-release' }}
               run: |
                   git tag "${{ steps.version.outputs.tag }}"
                   git push --atomic origin main "${{ steps.version.outputs.tag }}"
 
             - name: Publish to VS Code Marketplace
-              if: ${{ !inputs.dry_run }}
+              if: ${{ !inputs.dry-run }}
               run: npx --no-install vsce publish --oidc --packagePath "$VSIX_PATH"

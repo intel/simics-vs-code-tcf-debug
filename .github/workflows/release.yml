@@ -29,6 +29,7 @@ jobs:
         runs-on: intel-ubuntu-latest
         permissions:
             contents: write
+            id-token: write
         steps:
             - name: Ensure running on main branch
               run: |
@@ -103,9 +104,15 @@ jobs:
               run: |
                 set -euo pipefail
                 npm sbom --sbom-format=spdx --sbom-type=application --package-lock-only | node scripts/sbom-runtime.mjs > sbom.spdx.json
+              
+            - name: Save the VSIX path
+              run: |
+                VSIX_PATH="simics-target-debug-${{ steps.version.outputs.new_version }}.vsix"
+                echo "VSIX_PATH=$VSIX_PATH" >> $GITHUB_ENV
 
             - name: Package extension
-              run: npm run package -- --out "simics-target-debug-${{ steps.version.outputs.new_version }}.vsix"
+              run: |
+                npm run package -- --out "$VSIX_PATH"
 
             - name: Build release notes
               env:
@@ -119,3 +126,7 @@ jobs:
               run: |
                   git tag "${{ steps.version.outputs.tag }}"
                   git push --atomic origin main "${{ steps.version.outputs.tag }}"
+
+            - name: Publish to VS Code Marketplace
+              if: ${{ !inputs.dry_run }}
+              run: npx --no-install vsce publish --oidc --packagePath "$VSIX_PATH"

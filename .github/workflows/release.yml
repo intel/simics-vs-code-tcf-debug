@@ -62,7 +62,7 @@ jobs:
             - name: Query Marketplace versions
               if: ${{ inputs.release-type == 'pre-release' }}
               run: |
-                  npx -q --no-install vsce show intel-simics.simics-target-debug --json > "$RUNNER_TEMP/marketplace-versions.json"
+                  npx -q --no-install vsce show intel-corporation.simics-target-debug --json > "$RUNNER_TEMP/marketplace-versions.json"
 
             - name: Compute new version
               id: version

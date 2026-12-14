@@ -127,3 +127,15 @@ describes.
 [path-mapping]: https://intel.github.io/simics-vs-code-tcf-debug/configuration/path-mapping.html
 [settings]: https://intel.github.io/simics-vs-code-tcf-debug/configuration/settings.html
 [limitations]: https://intel.github.io/simics-vs-code-tcf-debug/reference/limitations.html
+
+## License
+
+The source code of this project is licensed under the [MIT License](LICENSE.md).
+
+The extension icon (media/icon.png) is subject to [separate licensing terms](media/LICENSE.md).
+
+## Trademarks
+
+Intel, the Intel logo, Simics and other Intel marks are trademarks of Intel Corporation or its subsidiaries.
+
+Other names and brands may be claimed as the property of others.

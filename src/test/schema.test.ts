@@ -3,9 +3,12 @@ import assert from "node:assert/strict";
 import * as fs from "fs";
 import * as path from "path";
 import {
+    type Field,
+    type ItemCell,
     agentAddress,
     fieldPath,
     fieldsFromSchema,
+    itemGrid,
     labelFor,
     launchFields,
     launchTemplate,
@@ -59,6 +62,58 @@ test("launchFields reads the simics-target-debug attributes from package.json", 
         ],
     );
 });
+
+// The Symbol Files columns, with the scope in a row of its own that ends
+// with the last text field, Address.
+test("itemGrid lays out the symbol files", () => {
+    const columns = launchFields(PACKAGE_JSON, "simics-target-debug").find((f) => f.key === "symbolFiles")?.columns;
+    const grid = itemGrid(columns ?? []);
+    assert.equal(grid.template, "minmax(0, 3fr) 28px minmax(0, 2fr) max-content 28px");
+    assert.deepEqual(grid.cells.map(cellName), ["path", "browse file path", "address", "absolute", "remove"]);
+    assert.equal(grid.scope?.key, "contexts");
+    assert.equal(grid.scopeEnd, 4);
+});
+
+// Path map rules have no checkbox, so an empty column takes its place before
+// the remove button.
+test("itemGrid lays out the path map rules", () => {
+    const columns = launchFields(PACKAGE_JSON, "simics-target-debug").find((f) => f.key === "pathMap")?.columns;
+    const grid = itemGrid(columns ?? []);
+    assert.equal(grid.template, "minmax(0, 3fr) minmax(0, 2fr) 28px 28px max-content 28px");
+    assert.deepEqual(grid.cells.map(cellName), [
+        "source",
+        "destination",
+        "browse file destination",
+        "browse folder destination",
+        "empty",
+        "remove",
+    ]);
+    assert.equal(grid.scope?.key, "contexts");
+    assert.equal(grid.scopeEnd, 3);
+});
+
+// Without a scope there is no empty column.
+test("itemGrid of a list without a scope", () => {
+    const columns: Field[] = [
+        { key: "name", label: "Name", kind: "string" },
+        { key: "kind", label: "Kind", kind: "enum", values: ["a", "b"] },
+    ];
+    const grid = itemGrid(columns);
+    assert.equal(grid.template, "minmax(0, 3fr) minmax(0, 2fr) 28px");
+    assert.deepEqual(grid.cells.map(cellName), ["name", "kind", "remove"]);
+    assert.equal(grid.scope, undefined);
+});
+
+function cellName(cell: ItemCell): string {
+    switch (cell.kind) {
+        case "field":
+            return cell.field.key;
+        case "browse":
+            return `browse ${cell.pick} ${cell.field.key}`;
+        default:
+            return cell.kind;
+    }
+}
 
 // The session uses DEFAULT_TRACE_SILENCE when it gets no setting, and the
 // Settings editor shows the default in package.json: they must be the same.

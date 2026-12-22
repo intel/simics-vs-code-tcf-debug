@@ -121,8 +121,20 @@ export function createAgent({ workspace }) {
     add(["Linux", "Userspace", "udevd", "udevd"], [0x7f81d20c37f5n]);
     const threads = order.filter((id) => contexts.get(id).frames);
     const children = (parent) => order.filter((id) => contexts.get(id).parent === parent);
+    // The kernel and each user process have their own symbols; threads use those of the one they run in.
+    const symbolsGroup = (id) => {
+        const c = contexts.get(id);
+        if (id === "Linux.Kernel" || (c.frames && id.startsWith("Linux.Kernel."))) {
+            return "Linux.Kernel";
+        }
+        if (c.parent === "Linux.Userspace") {
+            return id;
+        }
+        return c.frames && contexts.get(c.parent).parent === "Linux.Userspace" ? c.parent : undefined;
+    };
     const rcContext = (id) => {
         const c = contexts.get(id);
+        const group = symbolsGroup(id);
         return {
             ID: id,
             ...(c.parent && { ParentID: c.parent }),
@@ -132,6 +144,7 @@ export function createAgent({ workspace }) {
             CanSuspend: true,
             CanResume: 0x3f,
             ...(c.frames && { ProcessID: c.parent }),
+            ...(group && { SymbolsGroup: group }),
             RCGroup: "Linux",
         };
     };

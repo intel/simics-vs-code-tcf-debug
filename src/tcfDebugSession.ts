@@ -54,6 +54,7 @@ import {
     symbolFileMapContexts,
 } from "./symbolFiles";
 import { describeContextScope } from "./contextChoices";
+import { KnownContexts, TargetContexts, contextFullName } from "./targetContexts";
 import { toBigInt } from "./tcf/json";
 import { scanMemory } from "./shared/targetMemory/search";
 import * as req from "./tcfRequests";
@@ -281,6 +282,7 @@ export class TcfDebugSession extends DebugSession {
     private readonly contexts = new Map<string, RunControlContext>();
     /** Order in which run control contexts were discovered, used for thread ordering. */
     private readonly contextOrder: string[] = [];
+    private readonly knownContexts: KnownContexts = { order: this.contextOrder, get: (id) => this.contexts.get(id) };
     private readonly threadIdByCtx = new Map<string, number>();
     private readonly ctxByThreadId = new Map<number, string>();
     private nextThreadId = 1;
@@ -625,33 +627,53 @@ export class TcfDebugSession extends DebugSession {
         }
         if (command === "getSymbolContexts" || command === "getFunctionBreakpointContexts") {
             await this.handle(response, async () => {
-                let ids: string[];
                 const includeContainers =
                     command === "getFunctionBreakpointContexts" &&
                     typeof args === "object" &&
                     args !== null &&
                     "includeContainers" in args &&
                     args.includeContainers === true;
-                if (includeContainers) {
-                    ids = this.contextOrder;
-                } else if (this.channel?.hasService("ContextQuery")) {
-                    const [result] = await this.channel.command("ContextQuery", "query", "HasState=true");
-                    if (!Array.isArray(result) || !result.every((id) => typeof id === "string")) {
-                        throw new Error("Invalid ContextQuery.query response");
-                    }
-                    ids = result;
-                } else {
-                    ids = this.contextOrder.filter((id) => this.contexts.get(id)?.HasState === true);
-                }
-                response.body = ids.map((id) => {
-                    const threadId = this.threadIdByCtx.get(id);
-                    return {
-                        id,
-                        name: this.contextDisplayName(id),
-                        ...(threadId !== undefined && { threadId }),
-                    };
+                const filter =
+                    command === "getSymbolContexts" ? "symbolGroups" : includeContainers ? "all" : "stateful";
+                const contexts = await this.targetContexts().list(filter);
+                response.body = contexts.map((ctx) => {
+                    const threadId = this.threadIdByCtx.get(ctx.id);
+                    return { ...ctx, ...(threadId !== undefined && { threadId }) };
                 });
             });
+            return;
+        }
+        if (command === "getContextQueryData") {
+            await this.handle(
+                response,
+                async () => {
+                    const parentQuery =
+                        typeof args === "object" && args !== null && "parentQuery" in args
+                            ? args.parentQuery
+                            : undefined;
+                    const filter =
+                        typeof args === "object" && args !== null && "filter" in args ? args.filter : undefined;
+                    response.body = await this.targetContexts().queryData(
+                        typeof parentQuery === "string" ? parentQuery : "",
+                        filter === "symbolGroups" ? filter : undefined,
+                    );
+                },
+                false,
+            );
+            return;
+        }
+        if (command === "runContextQuery") {
+            await this.handle(
+                response,
+                async () => {
+                    const query = typeof args === "object" && args !== null && "query" in args ? args.query : undefined;
+                    if (typeof query !== "string") {
+                        throw new Error("runContextQuery needs a query");
+                    }
+                    response.body = await this.targetContexts().runQuery(query);
+                },
+                false,
+            );
             return;
         }
         if (command === "getMissingSources") {
@@ -2316,13 +2338,13 @@ export class TcfDebugSession extends DebugSession {
         return undefined;
     }
 
+    private targetContexts(): TargetContexts {
+        return new TargetContexts(this.channel, this.knownContexts);
+    }
+
     /** Full name of a context, built from the names of its ancestors. */
     private contextDisplayName(id: string): string {
-        const names: string[] = [];
-        for (let c = this.contexts.get(id); c; c = c.ParentID ? this.contexts.get(c.ParentID) : undefined) {
-            names.unshift(c.Name ?? c.ID);
-        }
-        return names.length > 0 ? names.join(".") : id;
+        return contextFullName(id, this.knownContexts.get);
     }
 
     // ---- Context sessions --------------------------------------------------

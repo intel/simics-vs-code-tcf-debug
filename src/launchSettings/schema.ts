@@ -345,6 +345,74 @@ export function withContextScope(item: Record<string, unknown>, scope: ContextSc
     return after === undefined ? { ...result, ...attributes } : result;
 }
 
+/** What a Browse button of a path field lets the user pick. */
+export type BrowsePick = "file" | "folder";
+
+/**
+ * The Browse buttons of a field, one per pick. Native dialogs on Linux and
+ * Windows cannot offer files and folders at once, hence two buttons for
+ * "fileOrFolder".
+ */
+export function browsePicks(f: Field): BrowsePick[] {
+    return f.browse === "file" ? ["file"] : f.browse === "fileOrFolder" ? ["file", "folder"] : [];
+}
+
+/** A cell of the first row of a list item. */
+export type ItemCell =
+    | { kind: "field"; field: Field }
+    | { kind: "browse"; field: Field; pick: BrowsePick }
+    | { kind: "empty" }
+    | { kind: "remove" };
+
+/** The CSS grid of the items of an object list. */
+export interface ItemGrid {
+    /** The grid-template-columns, one track per cell. */
+    template: string;
+    /** The cells of the first row, in column order. */
+    cells: ItemCell[];
+    /** The 'contextScope' column, shown in a row of its own below the cells. */
+    scope?: Field;
+    /** The grid line where the scope row ends: after the last text field. */
+    scopeEnd: number;
+}
+
+/**
+ * The grid of the items of an object list with `columns`. Text fields share
+ * the width, and the first one gets the most, as it is usually a path. Each
+ * Browse button follows its field, a checkbox is as wide as its label. A
+ * list with a scope but no checkbox gets an empty column before the remove
+ * button instead.
+ */
+export function itemGrid(columns: Field[]): ItemGrid {
+    const cells: ItemCell[] = [];
+    const tracks: string[] = [];
+    let scopeEnd = 0;
+    for (const field of columns) {
+        if (field.kind === "contextScope") {
+            continue;
+        }
+        cells.push({ kind: "field", field });
+        if (field.kind === "boolean") {
+            tracks.push("max-content");
+            continue;
+        }
+        tracks.push(scopeEnd === 0 ? "minmax(0, 3fr)" : "minmax(0, 2fr)");
+        scopeEnd = cells.length + 1;
+        for (const pick of browsePicks(field)) {
+            cells.push({ kind: "browse", field, pick });
+            tracks.push("28px");
+        }
+    }
+    const scope = columns.find((c) => c.kind === "contextScope");
+    if (scope && !columns.some((c) => c.kind === "boolean")) {
+        cells.push({ kind: "empty" });
+        tracks.push("max-content");
+    }
+    cells.push({ kind: "remove" });
+    tracks.push("28px");
+    return { template: tracks.join(" "), cells, scope, scopeEnd: scopeEnd || cells.length };
+}
+
 interface DebuggerContribution {
     type?: unknown;
     configurationAttributes?: { attach?: { properties?: unknown; required?: unknown } };

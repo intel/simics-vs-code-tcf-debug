@@ -720,7 +720,9 @@ try {
     await command("Simics Target Debug: Edit Launch Configurations");
     const form = await webview("nav.list");
     await sleep(1500);
-    await form.locator(".context-scope").first().scrollIntoViewIfNeeded();
+    const symbolFiles = form.locator(".object-list").first();
+    // The whole Symbol Files list at the bottom, with Target Access above it.
+    await symbolFiles.locator("button.add").evaluate((e) => e.scrollIntoView({ block: "end" }));
     await park();
     await sleep(500);
     await describe("launch configurations");
@@ -741,29 +743,46 @@ try {
             .locator(".details-header button.start")
             .evaluate((b) => `${b.getAttribute("aria-label")} disabled=${b.disabled}`),
     );
+    /** What each "Applies to" row shows: its tags, its placeholder, or its query. */
+    const appliesToRows = () =>
+        form.locator(".applies-to").evaluateAll((rows) =>
+            rows
+                .map((r) => {
+                    const head = r.querySelector(".head").innerText.replace(/\s+/g, " ");
+                    const tags = [...r.querySelectorAll(".tag-text")].map((t) => `[${t.textContent}]`);
+                    const input = r.querySelector("input");
+                    return `${head} :: ${tags.join(" ")} ${input.value || `(${input.placeholder})`}`;
+                })
+                .join(" | "),
+        );
+    console.log("form applies to:", await appliesToRows());
+    // Symbol Files comes before Path Map, and both show the checkbox.
+    const symbolFilesSetting = form.locator(".setting:has(.access)").first();
+    const targetAccess = symbolFilesSetting.locator(".access");
     console.log(
-        "form contexts:",
-        (
-            await form
-                .locator(".context-scope select")
-                .evaluateAll((s) => s.map((e) => e.selectedOptions[0].textContent))
-        ).join(" | "),
+        "form target access:",
+        await symbolFilesSetting.locator(".setting-title .label").innerText(),
+        "::",
+        (await targetAccess.innerText()).replace(/\s+/g, " "),
     );
     editorBox = await page.locator(".part.editor").boundingBox();
-    // The Contexts column of the first table; the badge goes in the free part of its header cell.
-    const table = form.locator(".object-list").first();
-    const th = await table.locator("th", { hasText: "Contexts" }).boundingBox();
-    const column = [th];
-    for (const cell of await table.locator(".context-scope").all()) {
-        column.push(await cell.boundingBox());
-    }
+    const untagged = symbolFiles.locator(".item").first();
+    const tagged = symbolFiles.locator(".item").nth(1);
     remove = await callouts(
         [
             [1, form.locator("nav.list"), "insideBottom"],
             [2, form.locator(".details-header .actions"), "left"],
-            [3, union(column), { x: th.x + th.width - BADGE - 3, y: th.y + (th.height - BADGE) / 2 }],
+            [3, targetAccess, "inside"],
             [
                 4,
+                union([
+                    await tagged.locator(".applies-to").boundingBox(),
+                    await tagged.locator("button.pick").boundingBox(),
+                ]),
+                "right",
+            ],
+            [
+                5,
                 union([
                     await page
                         .locator('.part.editor .editor-actions .action-label[aria-label^="Open launch.json as Text"]')
@@ -780,6 +799,81 @@ try {
     );
     await shot("launch-configurations", editorBox);
     await remove();
+
+    /** The box of `items` in the window, with a margin around them. */
+    const around = async (items, margin = 8) => {
+        const box = union(await Promise.all(items.map((i) => boxOf(i))));
+        return {
+            x: box.x - margin,
+            y: box.y - margin,
+            width: box.width + 2 * margin,
+            height: box.height + 2 * margin,
+        };
+    };
+
+    // ---- target-access.png --------------------------------------------------
+    // The box is checked once the extension has saved the choice, so check() would fail.
+    await targetAccess.locator("input[type=checkbox]").click();
+    await targetAccess.locator(".status .codicon-pass").waitFor({ state: "visible", timeout: 15000 });
+    await symbolFilesSetting.locator(".setting-title").evaluate((e) => e.scrollIntoView({ block: "center" }));
+    await park();
+    console.log("target access:", (await targetAccess.innerText()).replace(/\s+/g, " "));
+    await shot("target-access", await around([symbolFilesSetting.locator(".setting-title"), targetAccess]));
+
+    // ---- context-checklist.png ----------------------------------------------
+    await tagged.locator("button.pick").click();
+    const checklist = tagged.locator(".checklist");
+    await checklist.waitFor({ state: "visible", timeout: 15000 });
+    await tagged.evaluate((e) => e.scrollIntoView({ block: "center" }));
+    await park();
+    // The title is only in the aria-label of the list.
+    console.log("checklist title:", await checklist.locator('[role="listbox"]').getAttribute("aria-label"));
+    console.log("checklist badge:", await checklist.locator(".badge").innerText());
+    console.log(
+        "checklist rows:",
+        (
+            await checklist
+                .locator("li")
+                .evaluateAll((rows) =>
+                    rows.map(
+                        (r) =>
+                            `${r.querySelector("input").checked ? "[x]" : "[ ]"} ${r.innerText.replace(/\s+/g, " ")}`,
+                    ),
+                )
+        ).join(" | "),
+    );
+    await shot("context-checklist", await around([tagged]));
+    await page.keyboard.press("Escape");
+    await sleep(300);
+
+    // ---- context-query.png --------------------------------------------------
+    await untagged.getByRole("button", { name: "Use a query" }).click();
+    await sleep(300);
+    await untagged.locator(".query-input input").click();
+    await page.keyboard.type("Name=", { delay: 50 });
+    const suggest = untagged.locator(".query-suggest");
+    await suggest.waitFor({ state: "visible", timeout: 15000 });
+    // Select udevd, the example of the page.
+    const selected = suggest.locator('li[aria-selected="true"] .suggest-label');
+    for (let i = 0; i < 20 && (await selected.innerText()) !== "udevd"; i++) {
+        await page.keyboard.press("ArrowDown");
+        await sleep(100);
+    }
+    await sleep(500);
+    await park();
+    console.log("query:", await untagged.locator(".query-input input").inputValue());
+    console.log(
+        "query suggestions:",
+        (await suggest.locator("li").evaluateAll((rows) => rows.map((r) => r.innerText.replace(/\s+/g, " ")))).join(
+            " | ",
+        ),
+    );
+    console.log(
+        "query selected suggestion:",
+        (await suggest.locator('li[aria-selected="true"]').innerText()).replace(/\s+/g, " "),
+    );
+    await shot("context-query", await around([untagged, suggest]));
+    await page.keyboard.press("Escape");
 
     // ---- Which pictures differ from the committed ones ------------------------
     console.log("\ncompared with the committed pictures:");

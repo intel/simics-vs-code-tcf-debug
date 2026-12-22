@@ -4,6 +4,51 @@ All notable changes to the Simics Target Debug extension will be documented here
 
 ## [Unreleased]
 
+### Added
+
+- A **Target Access** checkbox under **Symbol Files** and **Path Map** in
+  the launch configurations editor lets the editor connect to the agent
+  itself, read only, so that **Pick…** and context queries work without a
+  debug session. It is off by default and saved per agent address in the
+  workspace, not in `launch.json`.
+- Context queries are checked as you type them. The context picker shows
+  the first problem at the top of its list; the launch configurations
+  editor marks the wrong parts, and hovering over them tells what is wrong.
+  A query with problems is not saved.
+- The agent checks a context query too (`ContextQuery.query`), while a
+  session to the agent runs or, in the launch configurations editor, with
+  Target Access. The context picker tells how many contexts it selects. The
+  launch configurations editor lists them below the query, and for a symbol
+  file which of them get the file and whose symbol files the others use.
+  Contexts without state inside a context with state, such as a processor's
+  register groups, are counted but not listed.
+- Context queries get suggestions as you type them: wildcards, the
+  attributes the agent compares (`ContextQuery.getAttrNames`), the names of
+  the contexts a part can match, and values such as context IDs. For symbol
+  files and path map rules, only the contexts of **Pick…** and their
+  ancestors are suggested. Contexts without state inside a context with
+  state are not suggested.
+- The filter of the **Pick…** checklist in the launch configurations
+  editor matches the typed characters in order in the name of a context,
+  such as `bc0` for `board.cpu0`, and marks the matched characters. The
+  contexts with the most typed characters next to each other come first.
+
+### Changed
+
+- In TCF Launch Configurations, the Contexts column of Symbol Files and
+  Path Map is replaced by an **Applies to** row below each item. The
+  contexts are tags that you can type, remove, or check in a list with
+  **Pick…**; **Use a query** writes a context query instead.
+- The checklist of contexts is sorted by name, with numbers by value:
+  `cpu2` comes before `cpu10`.
+- The checklist of contexts for symbol files and path map rules, in the
+  context picker and in **Pick…** of the launch configurations editor,
+  lists the contexts that are their own symbol group (`SymbolsGroup`)
+  and can be suspended (`CanSuspend`), such as processor cores and
+  processes, instead of the contexts with state. Threads are no longer
+  listed, as they use the symbols of their process. Function breakpoints
+  still list the contexts with state.
+
 ## [0.8.0] - 2026-12-22
 
 ### Added

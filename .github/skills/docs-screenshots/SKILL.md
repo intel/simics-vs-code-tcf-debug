@@ -72,7 +72,10 @@ sandbox.
 | `snapshots.png`             | `docs/debugging/snapshots.md`                 | The buttons, from the left                     |
 | `consoles.png`              | `docs/debugging/simics-console.md`            | The buttons                                    |
 | `context-picker.png`        | `docs/configuration/contexts.md`              | The list of what the picker offers             |
+| `context-checklist.png`     | `docs/configuration/contexts.md`              | The list below it                              |
+| `context-query.png`         | `docs/configuration/contexts.md`              | The `Name=udevd` example around it             |
 | `launch-configurations.png` | `docs/configuration/launch-configurations.md` | The numbered list below it                     |
+| `target-access.png`         | `docs/configuration/launch-configurations.md` | The list below it                              |
 | `symbol-files.png`          | `docs/configuration/symbol-files.md`          | The buttons, from the left                     |
 | `path-maps.png`             | `docs/configuration/path-mapping.md`          | The buttons, from the left                     |
 

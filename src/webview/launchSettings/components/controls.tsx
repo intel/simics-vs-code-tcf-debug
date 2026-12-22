@@ -1,14 +1,20 @@
 import * as React from "react";
-import type { JsonPath } from "@/launchSettings/protocol";
-import { type ContextScope, parseContextList } from "@/contextChoices";
+import type { JsonPath, Reply } from "@/launchSettings/protocol";
+import type { TargetContext } from "@/contextChoices";
+import type { ContextQueryData, ContextQueryResult } from "@/contextQuery";
 import {
+    type BrowsePick,
     type Field,
     type FieldKind,
+    type ItemCell,
+    type ItemGrid,
+    browsePicks,
     fieldPath,
+    itemGrid,
     parseInput,
-    readContextScope,
-    withContextScope,
 } from "@/launchSettings/schema";
+import { focusKey, focusLater } from "../focus";
+import { AppliesTo } from "./appliesTo";
 
 /*
  * The inputs of the launch configurations form, laid out like the Settings
@@ -24,31 +30,21 @@ export interface Editor {
     isMissing(path: JsonPath): boolean;
     /** Opens launch.json as text, for values the form cannot edit. */
     openText(): void;
-    /** Picks the contexts of the list item at `path` from the running session. */
-    pickContexts(path: JsonPath): void;
-    /** True if a session runs to the configuration's agent, so that pickContexts can list its contexts. */
-    canPickContexts: boolean;
-}
-
-/** The data-focus key of a control to focus when the next state is shown. */
-let pendingFocus: string | undefined;
-
-/** Focuses the control with data-focus `key` when it is shown, for example in a row not added yet. */
-export function focusLater(key: string): void {
-    pendingFocus = key;
-}
-
-/** Focuses the control asked for with focusLater, if it is shown now. */
-export function applyFocusLater(): void {
-    const key = pendingFocus;
-    pendingFocus = undefined;
-    if (key) {
-        document.querySelector<HTMLElement>(`[data-focus="${CSS.escape(key)}"]`)?.focus();
-    }
-}
-
-function focusKey(path: JsonPath): string {
-    return `field:${path.join("/")}`;
+    /** Lists the contexts of the configuration's agent, to check in the panel of "Pick…"; `idsOnly` if only IDs can be typed instead. */
+    listContexts(idsOnly: boolean): Promise<Reply<TargetContext[]>>;
+    /** The configuration's agent, see agentAddress. */
+    agent: string;
+    /** True if the agent's contexts can be read, from a running session or with Target Access. */
+    canReadAgent: boolean;
+    /** Allows the editor to connect to the configuration's agent (Target Access). */
+    allowTargetAccess(): void;
+    /** The key of the list item whose panel below its "Applies to" row is open. Only one is open at a time. */
+    openPanel?: string;
+    setOpenPanel(key: string | undefined): void;
+    /** What to complete a context query with, for a part after `parentQuery`. */
+    contextQueryData(parentQuery: string): Promise<ContextQueryData>;
+    /** What the agent selects with a context query, set while the configuration's agent can be read. */
+    runContextQuery?(query: string): Promise<ContextQueryResult | undefined>;
 }
 
 /** A toolbar button showing only a codicon, like in VS Code view title bars. */
@@ -135,12 +131,33 @@ interface InputProps {
     edit: Editor;
 }
 
+/** A Browse button of a path field. */
+function BrowseButton({ field, pick, path, edit }: { field: Field; pick: BrowsePick; path: JsonPath; edit: Editor }) {
+    const label =
+        field.browse === "file" ? "Browse..." : pick === "file" ? "Browse for a File..." : "Browse for a Folder...";
+    return (
+        <IconButton
+            icon={pick === "file" ? "file" : "folder-opened"}
+            label={label}
+            onClick={() => edit.browse(path, pick)}
+        />
+    );
+}
+
 /**
  * A text box that writes its value when it loses focus or Enter is pressed.
  * Empty text removes the attribute, unless `emptyError` says it may not be
- * empty.
+ * empty. The Browse buttons of the field follow it, unless `browseButtons`
+ * is false.
  */
-export function TextInput({ field, value, path, edit, emptyError }: InputProps & { emptyError?: string }) {
+export function TextInput({
+    field,
+    value,
+    path,
+    edit,
+    emptyError,
+    browseButtons = true,
+}: InputProps & { emptyError?: string; browseButtons?: boolean }) {
     const shown = value === undefined ? "" : typeof value === "object" ? JSON.stringify(value) : String(value);
     const [text, setText] = React.useState(shown);
     /** Why the typed text was not written. */
@@ -179,20 +196,11 @@ export function TextInput({ field, value, path, edit, emptyError }: InputProps &
         }
     };
 
-    // Native dialogs on Linux and Windows cannot offer files and folders at once, hence two buttons.
-    const buttons =
-        field.browse === "file" ? (
-            <IconButton icon="file" label="Browse..." onClick={() => edit.browse(path, "file")} />
-        ) : field.browse === "fileOrFolder" ? (
-            <>
-                <IconButton icon="file" label="Browse for a File..." onClick={() => edit.browse(path, "file")} />
-                <IconButton
-                    icon="folder-opened"
-                    label="Browse for a Folder..."
-                    onClick={() => edit.browse(path, "folder")}
-                />
-            </>
-        ) : undefined;
+    const buttons = browseButtons
+        ? browsePicks(field).map((pick) => (
+              <BrowseButton key={pick} field={field} pick={pick} path={path} edit={edit} />
+          ))
+        : [];
     // Problems with the saved value, unlike `error` which is about the text typed.
     const problem =
         error !== undefined
@@ -230,7 +238,7 @@ export function TextInput({ field, value, path, edit, emptyError }: InputProps &
     );
     return (
         <div className={problem ? "input problem" : "input"}>
-            {buttons ? (
+            {buttons.length > 0 ? (
                 <div className="input-row">
                     {box}
                     {buttons}
@@ -266,25 +274,32 @@ function EnumInput({ field, value, path, edit }: InputProps) {
     );
 }
 
-function Checkbox({ field, value, path, edit }: InputProps) {
+function CheckboxInput({ field, value, path, edit }: InputProps) {
+    return (
+        <input
+            type="checkbox"
+            checked={typeof value === "boolean" ? value : field.default === true}
+            aria-label={field.label}
+            data-focus={focusKey(path)}
+            onChange={(e) => edit.set(path, e.target.checked)}
+        />
+    );
+}
+
+function Checkbox(props: InputProps) {
     return (
         <label className="checkbox">
-            <input
-                type="checkbox"
-                checked={typeof value === "boolean" ? value : field.default === true}
-                aria-label={field.label}
-                data-focus={focusKey(path)}
-                onChange={(e) => edit.set(path, e.target.checked)}
-            />
-            <span>{field.description ?? field.label}</span>
+            <CheckboxInput {...props} />
+            <span>{props.field.description ?? props.field.label}</span>
         </label>
     );
 }
 
-/** A table with one row per list item and one column per item property. */
+/** A list with one grid per item, see itemGrid. */
 function ObjectList({ field, value, edit }: { field: Field; value: unknown[] | undefined; edit: Editor }) {
     const rows = value ?? [];
     const columns = field.columns ?? [];
+    const grid = itemGrid(columns);
     const newRow = Object.fromEntries(columns.filter((c) => c.required).map((c) => [c.key, ""]));
     // Focus the new row, so its empty cells are not marked before the user had a chance to fill them.
     const addItem = () => {
@@ -306,141 +321,112 @@ function ObjectList({ field, value, edit }: { field: Field; value: unknown[] | u
     return (
         <div className="object-list">
             {rows.length > 0 ? (
-                <table>
-                    <thead>
-                        <tr>
-                            {columns.map((c) => (
-                                <th key={c.key} title={c.description ?? ""}>
-                                    {c.required ? `${c.label} *` : c.label}
-                                </th>
-                            ))}
-                            <th />
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {rows.map((row, r) => (
-                            <tr key={r}>
-                                {typeof row !== "object" || row === null || Array.isArray(row) ? (
-                                    <td colSpan={columns.length}>
-                                        <Unsupported value={row} edit={edit} />
-                                    </td>
-                                ) : (
-                                    columns.map((c) => (
-                                        <td key={c.key}>
-                                            {c.kind === "contextScope" ? (
-                                                <ContextScopeCell
-                                                    item={row as Record<string, unknown>}
-                                                    path={[field.key, r]}
-                                                    edit={edit}
-                                                />
-                                            ) : (
-                                                <Cell
-                                                    field={c}
-                                                    value={(row as Record<string, unknown>)[c.key]}
-                                                    path={[field.key, r, c.key]}
-                                                    edit={edit}
-                                                />
-                                            )}
-                                        </td>
-                                    ))
-                                )}
-                                <td>{removeButton(r)}</td>
-                            </tr>
-                        ))}
-                    </tbody>
-                </table>
+                rows.map((row, r) => (
+                    <ObjectItem
+                        key={r}
+                        field={field}
+                        grid={grid}
+                        row={row}
+                        index={r}
+                        edit={edit}
+                        removeButton={removeButton(r)}
+                    />
+                ))
             ) : (
                 <p className="empty">No items.</p>
             )}
-            <IconButton icon="add" label="Add item" onClick={addItem} />
+            <IconButton icon="add" label="Add item" className="add" onClick={addItem} />
         </div>
     );
 }
 
-function Cell(props: InputProps) {
-    switch (props.field.kind) {
-        case "boolean":
-            return <Checkbox {...props} field={{ ...props.field, description: "" }} />;
-        case "enum":
-            return <EnumInput {...props} />;
-        default:
-            return <TextInput {...props} />;
-    }
+/** The label line above a control of a list item, empty without `field`. */
+function ItemHead({ field }: { field?: Field }) {
+    return (
+        <div className="head">
+            {field && <span title={field.description ?? ""}>{field.required ? `${field.label} *` : field.label}</span>}
+        </div>
+    );
 }
 
-type ScopeMode = "all" | "contexts" | "query";
-
-const CONTEXTS_INPUT: Field = {
-    key: "contexts",
-    label: "Contexts",
-    kind: "string",
-    default: "Separated by commas",
-};
-const QUERY_INPUT: Field = { key: "contextQuery", label: "Context Query", kind: "string" };
-
-/**
- * The contexts of a list item: all, listed IDs or names, or a context query.
- * Each change writes the whole item, so that the attributes of the other
- * choices are removed at the same time.
- */
-function ContextScopeCell({ item, path, edit }: { item: Record<string, unknown>; path: JsonPath; edit: Editor }) {
-    const scope = readContextScope(item);
-    const saved: ScopeMode = "contextQuery" in scope ? "query" : scope.contexts.length > 0 ? "contexts" : "all";
-    /** The choice made while nothing is saved for it yet, such as Contexts before any is typed. */
-    const [chosen, setChosen] = React.useState<ScopeMode>("all");
-    const mode = saved === "all" ? chosen : saved;
-    const write = (next: ContextScope) => edit.set(path, withContextScope(item, next));
-    const textEditor = (toScope: (text: string) => ContextScope): Editor => ({
-        ...edit,
-        set: (_path, value) => write(toScope(String(value))),
-        remove: () => write({ contexts: [] }),
-        isMissing: () => false,
-    });
-    return (
-        <div className="context-scope">
-            <div className="input-row">
-                <select
-                    aria-label="Contexts"
-                    value={mode}
-                    onChange={(e) => {
-                        setChosen(e.target.value as ScopeMode);
-                        if (saved !== "all") {
-                            write({ contexts: [] });
-                        }
-                    }}
-                >
-                    <option value="all">All contexts</option>
-                    <option value="contexts">Contexts</option>
-                    <option value="query">Context query</option>
-                </select>
-                <IconButton
-                    icon="checklist"
-                    label="Pick Contexts..."
-                    title={
-                        edit.canPickContexts
-                            ? "Pick from the contexts of the running session"
-                            : "Start a session to this agent to pick from its contexts"
-                    }
-                    disabled={!edit.canPickContexts}
-                    onClick={() => edit.pickContexts(path)}
-                />
+/** A list item: a row with a cell per property, and below it the "Applies to" row. */
+function ObjectItem({
+    field,
+    grid,
+    row,
+    index,
+    edit,
+    removeButton,
+}: {
+    field: Field;
+    grid: ItemGrid;
+    row: unknown;
+    index: number;
+    edit: Editor;
+    removeButton: React.ReactNode;
+}) {
+    const style = { gridTemplateColumns: grid.template };
+    const removeCell = (
+        <div className="cell center">
+            <ItemHead />
+            {removeButton}
+        </div>
+    );
+    if (typeof row !== "object" || row === null || Array.isArray(row)) {
+        return (
+            <div className="item" style={style}>
+                <div className="cell" style={{ gridColumn: "1 / -2" }}>
+                    <ItemHead />
+                    <Unsupported value={row} edit={edit} />
+                </div>
+                {removeCell}
             </div>
-            {mode === "contexts" && (
-                <TextInput
-                    field={CONTEXTS_INPUT}
-                    value={"contexts" in scope && scope.contexts.length > 0 ? scope.contexts.join(", ") : undefined}
-                    path={[...path, "contexts"]}
-                    edit={textEditor((text) => ({ contexts: parseContextList(text) }))}
-                />
-            )}
-            {mode === "query" && (
-                <TextInput
-                    field={QUERY_INPUT}
-                    value={"contextQuery" in scope ? scope.contextQuery : undefined}
-                    path={[...path, "contextQuery"]}
-                    edit={textEditor((text) => (text.trim() ? { contextQuery: text.trim() } : { contexts: [] }))}
-                />
-            )}
+        );
+    }
+    const item = row as Record<string, unknown>;
+    const path: JsonPath = [field.key, index];
+    const cellView = (cell: ItemCell, i: number) => {
+        switch (cell.kind) {
+            case "field": {
+                const props = { field: cell.field, value: item[cell.field.key], path: [...path, cell.field.key], edit };
+                const kind = cell.field.kind;
+                return (
+                    <div key={i} className={kind === "boolean" ? "cell center" : "cell"}>
+                        <ItemHead field={cell.field} />
+                        {kind === "boolean" ? (
+                            <div className="check">
+                                <CheckboxInput {...props} />
+                            </div>
+                        ) : kind === "enum" ? (
+                            <EnumInput {...props} />
+                        ) : (
+                            <TextInput {...props} browseButtons={false} />
+                        )}
+                    </div>
+                );
+            }
+            case "browse":
+                return (
+                    <div key={i} className="cell center">
+                        <ItemHead />
+                        <BrowseButton
+                            field={cell.field}
+                            pick={cell.pick}
+                            path={[...path, cell.field.key]}
+                            edit={edit}
+                        />
+                    </div>
+                );
+            case "empty":
+                return <div key={i} />;
+            case "remove":
+                return <React.Fragment key={i}>{removeCell}</React.Fragment>;
+        }
+    };
+    return (
+        <div className="item" style={style}>
+            {grid.cells.map(cellView)}
+            {grid.scope && <AppliesTo item={item} path={path} grid={grid} edit={edit} />}
         </div>
     );
 }

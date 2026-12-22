@@ -246,12 +246,12 @@ input.invalid {
     border-color: var(--vscode-inputValidation-errorBorder);
 }
 
-/* While the user is still editing a table row, its problems wait until focus leaves the row. */
-.object-list tr:focus-within .problem input[type="text"] {
+/* While the user is still editing a list item, its problems wait until focus leaves the item. */
+.item:focus-within .problem input[type="text"] {
     border-color: var(--vscode-settings-textInputBorder, var(--vscode-input-border, transparent));
 }
 
-.object-list tr:focus-within .problem-text {
+.item:focus-within .problem-text {
     display: none;
 }
 
@@ -336,50 +336,498 @@ button:disabled {
     cursor: default;
 }
 
-.object-list table {
-    width: 100%;
-    max-width: 760px;
-    margin-bottom: 6px;
-    border-collapse: collapse;
+.object-list {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
 }
 
-.object-list th {
-    padding: 2px 6px 4px 0;
+/* Only as wide as its icon, so the + starts at the left edge of the items. */
+.object-list > button.add {
+    align-self: flex-start;
+}
+
+/* One list item: a single grid for all its rows, with the columns from itemGrid in schema.ts. */
+.item {
+    display: grid;
+    gap: 12px 8px;
+    align-items: start;
+}
+
+/* A line between list items, so it shows which rows belong together. */
+.item + .item {
+    padding-top: 12px;
+    border-top: 1px solid var(--vscode-panel-border, var(--vscode-widget-border, transparent));
+}
+
+/* A grid cell of a list item: a label line, then a control. */
+.cell {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+}
+
+.cell.center {
+    align-items: center;
+}
+
+.head {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    height: 18px;
+    line-height: 18px;
     color: var(--vscode-descriptionForeground);
-    font-weight: normal;
-    text-align: left;
+    white-space: nowrap;
 }
 
-.object-list td {
-    padding: 2px 6px 2px 0;
-    vertical-align: top;
+/* Text boxes and buttons are 28 px high: 18 px of text, 4 px padding, 1 px border. */
+.item input[type="text"],
+.item select,
+.item button {
+    box-sizing: border-box;
+    height: 28px;
+    line-height: 18px;
 }
 
-.object-list td:last-child,
-.object-list th:last-child {
-    width: 1%;
+.item button.icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    padding: 0;
+    border-radius: 5px;
 }
 
-/* The first property is usually a path, give it the most room. */
-.object-list td:first-child,
-.object-list th:first-child {
-    width: 45%;
+.item .check {
+    display: flex;
+    align-items: center;
+    height: 28px;
+}
+
+.item input[type="checkbox"] {
+    margin: 0;
 }
 
 .object-list .input,
-.object-list input[type="text"] {
+.object-list input[type="text"],
+.object-list select {
     max-width: none;
 }
 
-.context-scope {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
+/* The label line of "Applies to": the hover of its info icon lies over the box below. */
+.applies-to .head {
+    position: relative;
 }
 
-.context-scope select {
-    flex: 1;
+.head .end {
+    margin-left: auto;
+}
+
+.item .head button.link {
+    height: 18px;
+    padding: 0;
+}
+
+.head .info {
+    border-radius: 3px;
+    cursor: default;
+}
+
+.head .info:hover,
+.head .info:focus-visible {
+    color: var(--vscode-foreground);
+    background: var(--vscode-toolbar-hoverBackground);
+}
+
+.head .info:focus-visible {
+    outline: 1px solid var(--vscode-focusBorder);
+}
+
+/* One line, as high as the box it covers. */
+.info-hover {
+    position: absolute;
+    top: calc(100% + 4px);
+    left: 0;
+    z-index: 10;
+    box-sizing: border-box;
+    width: max-content;
+    height: 28px;
+    padding: 4px 8px;
+    line-height: 18px;
+    white-space: nowrap;
+    color: var(--vscode-editorHoverWidget-foreground);
+    background: var(--vscode-editorHoverWidget-background);
+    border: 1px solid var(--vscode-editorHoverWidget-border);
+    box-shadow: 0 2px 8px var(--vscode-widget-shadow, rgba(0, 0, 0, 0.36));
+    pointer-events: none;
+}
+
+/* The contexts as tags, then a text box for the next one. Long tags get a line of their own. */
+.tags {
+    box-sizing: border-box;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+    min-height: 28px;
+    padding: 3px 6px;
+    line-height: 18px;
+    color: var(--vscode-settings-textInputForeground, var(--vscode-input-foreground));
+    background: var(--vscode-settings-textInputBackground, var(--vscode-input-background));
+    border: 1px solid var(--vscode-settings-textInputBorder, var(--vscode-input-border, transparent));
+    cursor: text;
+}
+
+.tags:focus-within {
+    outline: 1px solid var(--vscode-focusBorder);
+    outline-offset: -1px;
+}
+
+.tag {
+    box-sizing: border-box;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    max-width: 100%;
+    height: 20px;
+    padding: 0 2px 0 6px;
+    white-space: nowrap;
+    background: color-mix(in srgb, var(--vscode-foreground) 8%, transparent);
+    border: 1px solid color-mix(in srgb, var(--vscode-foreground) 16%, transparent);
+    border-radius: 3px;
+    cursor: default;
+}
+
+.tag-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.item .tag button.tag-remove {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: 16px;
+    height: 16px;
+    padding: 0;
+    color: var(--vscode-descriptionForeground);
+    background: none;
+    border: none;
+    border-radius: 3px;
+}
+
+.item .tag button.tag-remove:hover {
+    color: var(--vscode-foreground);
+    background: var(--vscode-toolbar-hoverBackground);
+}
+
+.tag-remove .codicon {
+    font-size: 14px;
+}
+
+.item .tags input[type="text"] {
+    flex: 1 0 80px;
+    width: auto;
+    min-width: 80px;
+    height: 20px;
+    padding: 0;
+    background: none;
+    border: none;
+}
+
+.item .tags input[type="text"]:focus {
+    outline: none;
+}
+
+button.pick {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    white-space: nowrap;
+}
+
+button.pick.pressed {
+    outline: 1px solid var(--vscode-focusBorder);
+    outline-offset: -1px;
+}
+
+/* A panel below a row, as wide as the whole item. */
+.item-panel {
+    grid-column: 1 / -1;
     min-width: 0;
+}
+
+.panel {
+    box-sizing: border-box;
+    padding: 12px;
+    line-height: 18px;
+    background: var(--vscode-editorHoverWidget-background);
+    border: 1px solid var(--vscode-editorHoverWidget-border);
+}
+
+/* The question before the editor connects: an info icon, then the texts and buttons in one column. */
+.ask {
+    display: grid;
+    grid-template-columns: 16px minmax(0, 1fr);
+    gap: 8px;
+    border-left: 2px solid var(--vscode-editorInfo-foreground);
+}
+
+.ask > .codicon {
+    display: flex;
+    align-items: center;
+    height: 18px;
+    color: var(--vscode-editorInfo-foreground);
+}
+
+.ask p {
+    grid-column: 2;
+    margin: 0;
+}
+
+.muted {
+    color: var(--vscode-descriptionForeground);
+}
+
+.ask-buttons {
+    grid-column: 2;
+    display: flex;
+    gap: 8px;
+}
+
+/* The checklist: a column of checkboxes, then the names, which start where the filter box starts. */
+.checklist {
+    display: grid;
+    grid-template-columns: 24px minmax(0, 1fr) max-content max-content;
+    gap: 8px;
+    align-items: center;
+    padding: 8px;
+}
+
+.checklist input[type="checkbox"] {
+    justify-self: center;
+}
+
+.checklist .badge {
+    padding: 0 8px;
+    font-size: 11px;
+    line-height: 18px;
+    color: var(--vscode-badge-foreground);
+    background: var(--vscode-badge-background);
+    border-radius: 9px;
+}
+
+.checklist ul {
+    grid-column: 1 / -1;
+    max-height: 240px;
+    margin: 0;
+    padding: 0;
+    overflow-y: auto;
+    list-style: none;
+}
+
+.checklist ul:focus {
+    outline: none;
+}
+
+.checklist li {
+    display: grid;
+    grid-template-columns: 24px minmax(0, 1fr);
+    column-gap: 8px;
+    align-items: center;
+    height: 24px;
+    border-radius: 3px;
+    cursor: pointer;
+}
+
+.checklist li:hover {
+    background: var(--vscode-list-hoverBackground);
+}
+
+.checklist li.active {
+    color: var(--vscode-list-activeSelectionForeground);
+    background: var(--vscode-list-activeSelectionBackground);
+}
+
+.checklist ul:focus li.active {
+    outline: 1px solid var(--vscode-list-focusOutline, var(--vscode-focusBorder));
+    outline-offset: -1px;
+}
+
+.checklist .entry,
+.query-matches .entry {
+    display: flex;
+    gap: 8px;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+}
+
+.checklist .muted,
+.query-matches .muted {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.checklist li.active .muted {
+    color: inherit;
+}
+
+/* The characters that the filter matched. */
+.checklist mark {
+    font-weight: 600;
+    color: var(--vscode-list-highlightForeground);
+    background: none;
+}
+
+.checklist li.active mark {
+    color: var(--vscode-list-focusHighlightForeground);
+}
+
+.checklist .none {
+    grid-column: 2 / -1;
+}
+
+.query-input {
+    position: relative;
+}
+
+/* Lies over the query box with the same text, transparent except for the marks on wrong parts. */
+.query-mirror {
+    position: absolute;
+    inset: 0;
+    box-sizing: border-box;
+    padding: 4px 6px;
+    overflow: hidden;
+    color: transparent;
+    font: inherit;
+    white-space: pre;
+    border: 1px solid transparent;
+    pointer-events: none;
+}
+
+.item .query-input input[type="text"],
+.item .query-mirror {
+    line-height: 18px;
+}
+
+.query-problem {
+    background: color-mix(in srgb, var(--vscode-editorError-foreground) 20%, transparent);
+    text-decoration: wavy underline var(--vscode-editorError-foreground);
+    text-decoration-skip-ink: none;
+}
+
+/* Above the box, as hovers in the VS Code editor, so the problems below the box stay readable. */
+.query-hover {
+    position: absolute;
+    bottom: 100%;
+    z-index: 10;
+    max-width: 360px;
+    margin-bottom: 2px;
+    padding: 4px 8px;
+    color: var(--vscode-editorHoverWidget-foreground);
+    background: var(--vscode-editorHoverWidget-background);
+    border: 1px solid var(--vscode-editorHoverWidget-border);
+    pointer-events: none;
+}
+
+.query-hover.below {
+    top: 100%;
+    bottom: auto;
+    margin: 2px 0 0;
+}
+
+.query-suggest {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    z-index: 10;
+    min-width: 100%;
+    max-width: 600px;
+    max-height: 240px;
+    margin: 2px 0 0;
+    padding: 0;
+    overflow-y: auto;
+    list-style: none;
+    color: var(--vscode-editorSuggestWidget-foreground);
+    background: var(--vscode-editorSuggestWidget-background);
+    border: 1px solid var(--vscode-editorSuggestWidget-border);
+}
+
+.query-suggest li {
+    display: flex;
+    gap: 12px;
+    justify-content: space-between;
+    padding: 2px 6px;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.query-suggest li:hover {
+    background: var(--vscode-list-hoverBackground);
+}
+
+.query-suggest li[aria-selected="true"] {
+    color: var(--vscode-editorSuggestWidget-selectedForeground);
+    background: var(--vscode-editorSuggestWidget-selectedBackground);
+}
+
+.suggest-label {
+    font-family: var(--vscode-editor-font-family);
+}
+
+.suggest-detail {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    opacity: 0.7;
+}
+
+.query-matches {
+    line-height: 18px;
+    color: var(--vscode-descriptionForeground);
+}
+
+.query-matches.note {
+    color: var(--vscode-editorWarning-foreground);
+}
+
+.query-matches > button.link {
+    padding: 0;
+}
+
+/* A chevron instead of the native marker, so the names line up with the summary text. */
+.query-matches > summary {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    list-style: none;
+    cursor: pointer;
+    user-select: none;
+}
+
+.query-matches[open] > summary > .codicon {
+    transform: rotate(90deg);
+}
+
+.query-matches ul {
+    max-height: 240px;
+    margin: 2px 0 0;
+    padding: 0 0 0 20px;
+    overflow-y: auto;
+    list-style: none;
+    color: var(--vscode-foreground);
+}
+
+.query-matches li {
+    line-height: 24px;
+}
+
+.match-more {
+    padding-left: 20px;
 }
 
 .fold-down {
@@ -444,5 +892,65 @@ code {
 }
 
 .settings-hint button.link {
+    padding: 0;
+}
+
+/*
+ * Target Access, above the Symbol Files and Path Map lists: the label, then
+ * the checkbox and the status icon in one column and their texts in the next.
+ */
+.access {
+    display: grid;
+    grid-template-columns: max-content 16px minmax(0, 1fr);
+    gap: 8px;
+    align-items: center;
+    line-height: 18px;
+    margin: 0 0 10px;
+}
+
+.access-label {
+    grid-column: 1;
+    margin-right: 4px;
+    font-weight: 600;
+}
+
+.access .checkbox,
+.access .status {
+    grid-column: 2 / -1;
+    display: grid;
+    grid-template-columns: subgrid;
+    gap: 8px;
+    align-items: center;
+    margin: 0;
+}
+
+.access input[type="checkbox"] {
+    justify-self: center;
+    margin: 0;
+}
+
+.access .status {
+    color: var(--vscode-descriptionForeground);
+}
+
+.access .status .codicon {
+    justify-self: center;
+}
+
+.access .status .codicon-pass {
+    color: var(--vscode-testing-iconPassed);
+}
+
+.access .status.failed {
+    color: var(--vscode-editorWarning-foreground);
+}
+
+.status-text {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: 8px;
+}
+
+.status-text button.link {
     padding: 0;
 }

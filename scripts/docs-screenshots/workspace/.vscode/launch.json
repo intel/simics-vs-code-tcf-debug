@@ -8,8 +8,12 @@
             "host": "localhost",
             "port": 1534,
             "symbolFiles": [
-                { "path": "${workspaceFolder}/build/server.elf", "contextQuery": "**/HasState=true" },
-                { "path": "${workspaceFolder}/build/driver.ko", "address": "0xffffffffa0000000" }
+                { "path": "${workspaceFolder}/build/server.elf" },
+                {
+                    "path": "${workspaceFolder}/build/driver.ko",
+                    "address": "0xffffffffa0000000",
+                    "contexts": ["Linux.Kernel"]
+                }
             ],
             "pathMap": [
                 { "source": "/build/server", "destination": "${workspaceFolder}" },

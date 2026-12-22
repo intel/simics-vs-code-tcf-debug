@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { TcfDebugSession, formatRegisterValue, selectStepMode } from "@/tcfDebugSession";
-import { ResumeMode } from "@/tcf/services/runControl";
+import { ResumeMode, RunControlContext } from "@/tcf/services/runControl";
 import type { DebugProtocol } from "@vscode/debugprotocol";
 import type { LineNumbersService } from "@/tcf/services/lineNumbers";
 import { PathMapper } from "@/pathMapper";
@@ -293,6 +293,67 @@ test("disassemble without function headers looks up no symbols", async () => {
     assert.equal(response.body!.instructions[0].location, undefined);
     assert.equal(response.body!.instructions[0].symbol, undefined);
     assert.deepEqual(lookups, []);
+});
+
+// Symbol files and path map rules apply to the contexts that are their own
+// symbol group; function breakpoints to the contexts with state. A context
+// shown in the Call Stack gets its thread ID.
+test("getSymbolContexts and getFunctionBreakpointContexts select different contexts", async () => {
+    const session = new TcfDebugSession();
+    const state = session as unknown as {
+        contexts: Map<string, RunControlContext>;
+        contextOrder: string[];
+        threadIdByCtx: Map<string, number>;
+    };
+    const contexts: RunControlContext[] = [
+        { ID: "board", Name: "board" },
+        { ID: "cpu0", ParentID: "board", Name: "cpu0", HasState: true, SymbolsGroup: "cpu0", CanSuspend: true },
+        { ID: "proc", ParentID: "board", Name: "proc", IsContainer: true, SymbolsGroup: "proc", CanSuspend: true },
+        { ID: "thread", ParentID: "proc", Name: "thread", HasState: true, SymbolsGroup: "proc", CanSuspend: true },
+    ];
+    for (const ctx of contexts) {
+        state.contexts.set(ctx.ID, ctx);
+        state.contextOrder.push(ctx.ID);
+    }
+    state.threadIdByCtx.set("cpu0", 1);
+    state.threadIdByCtx.set("thread", 2);
+    let seq = 0;
+    const request = async (command: string, args?: object) => {
+        const requestSeq = ++seq;
+        let listener: { dispose(): void } | undefined;
+        const response = await new Promise<DebugProtocol.Response>((resolve) => {
+            listener = session.onDidSendMessage((value) => {
+                const message = value as DebugProtocol.Response;
+                if (message.type === "response" && message.request_seq === requestSeq) {
+                    resolve(message);
+                }
+            });
+            session.handleMessage({
+                seq: requestSeq,
+                type: "request",
+                command,
+                arguments: args,
+            } as DebugProtocol.Request);
+        });
+        listener?.dispose();
+        assert.equal(response.success, true, response.message ?? command);
+        return response;
+    };
+
+    assert.deepEqual((await request("getSymbolContexts")).body, [
+        { id: "cpu0", name: "board.cpu0", threadId: 1 },
+        { id: "proc", name: "board.proc" },
+    ]);
+    assert.deepEqual((await request("getFunctionBreakpointContexts")).body, [
+        { id: "cpu0", name: "board.cpu0", threadId: 1 },
+        { id: "thread", name: "board.proc.thread", threadId: 2 },
+    ]);
+    assert.deepEqual(
+        (await request("getFunctionBreakpointContexts", { includeContainers: true })).body.map(
+            (c: { id: string }) => c.id,
+        ),
+        ["board", "cpu0", "proc", "thread"],
+    );
 });
 
 // Foreign symbol files are read once per memory context (ProcessID) of the

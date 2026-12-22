@@ -46,9 +46,11 @@ The buttons in the editor title switch between the form and the text of
    buttons **+** and **Delete All** above them.
 2. **Start Debugging**, **Duplicate** and **Delete** for the selected
    configuration.
-3. The **Contexts** column of a table, see
-   [Symbol files and path map tables](#symbol-files-and-path-map-tables).
-4. **Open launch.json as Text** and **Open Settings** in the editor title.
+3. The **Target Access** checkbox above the symbol files, see
+   [Target Access](#target-access).
+4. The **Applies to** row of a symbol file, see
+   [Symbol files and path map rules](#symbol-files-and-path-map-rules).
+5. **Open launch.json as Text** and **Open Settings** in the editor title.
 
 ### Manage configurations
 
@@ -76,20 +78,60 @@ The buttons in the editor title switch between the form and the text of
   [settings](/configuration/settings). **Open Settings** in the editor title
   and the link at the end of the form open them.
 
-### Symbol files and path map tables
+### Symbol files and path map rules
 
-`symbolFiles` and `pathMap` are edited in tables, with a row for each symbol
-file or rule.
+`symbolFiles` and `pathMap` are edited as lists, with a block for each
+symbol file or rule.
 
 - The path of a symbol file and the destination of a path map rule have
   buttons to browse for it. A destination that does not exist on this host is
   marked.
-- The **Contexts** column chooses what the row applies to: all contexts, a
-  list of contexts separated by commas, or a context query, see
-  [Selecting contexts](/configuration/contexts).
-- **Pick Contexts...** next to it opens the
-  [context picker](/configuration/contexts#the-context-picker) with the
-  contexts of the target. It needs a running debug session to the agent of
-  the configuration.
+- **Applies to** chooses the contexts of the symbol file or rule, see
+  [Selecting contexts](/configuration/contexts). When it shows "All
+  contexts", the file or rule applies to all contexts.
+- Each context is a tag. Its **×** removes it. Type a context ID after the
+  last tag and press Enter or a comma, or leave the box, to add it. Pasted
+  text with commas becomes several tags. Backspace in the empty box removes
+  the last tag. Symbol files also take context names.
+- **Pick…** opens a checklist of the contexts of the agent below the row,
+  see [Pick contexts](/configuration/contexts#pick-contexts).
+- **Use a query** replaces the tags with a box for a context query, see
+  [Write a query](/configuration/contexts#write-a-query), and puts the cursor
+  in it. **Pick instead** goes back to the tags and opens the checklist of
+  **Pick…**. A file or rule has contexts or a query, not both:
+  `launch.json` changes when you type a query or add a tag.
 
 Attributes in the `launch` section of a `.code-workspace` file are not shown.
+
+### Target Access
+
+To list the contexts for **Pick…**, to suggest names and values in a query,
+and to show what a query selects, the editor reads the contexts of the
+agent. While a debug session to the agent of the configuration (the same
+host and port) runs, it uses that session. The editor can also connect to
+the agent itself, if you allow it with the **Target Access** checkbox below
+the title of **Symbol Files** and of **Path Map**. When Target Access is
+on, the editor connects; while a session to the agent runs, it still reads
+from the session:
+
+![Target Access, allowed and connected](../images/target-access.png){width=565}
+
+- **Allow the editor to connect to the agent at host:port** turns Target
+  Access on for that address. It is off by default. The two checkboxes are
+  the same setting: checking one checks the other.
+- The editor only reads the contexts. It never stops, resumes or changes
+  the target.
+- The choice is saved for this workspace on this computer, for each agent
+  address. It is not in `launch.json`, so it is not shared with others.
+  When you change the host or the port, the box shows the choice for the
+  new address.
+- When it is on, the line below the box tells how many contexts the editor
+  read. **Read again** reads them again, for example after the target has
+  booted. If the connection fails, the line shows the error and **Try
+  again**.
+- When Target Access is off and no session to the agent runs, **Pick…**
+  asks first, below the row: **Allow and Connect** turns Target Access on
+  and connects, **Not Now** closes the question. The link **Connect to the
+  agent** below a query asks the same.
+- The editor closes its connection when no open launch configurations
+  editor uses the address, and when Target Access is turned off.

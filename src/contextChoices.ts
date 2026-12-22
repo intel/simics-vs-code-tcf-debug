@@ -4,6 +4,8 @@
  * can be tested and used by the webview.
  */
 
+import { compareFuzzyMatches, fuzzyMatch } from "./fuzzyMatch";
+
 /** A context the agent offers to pick, from the getSymbolContexts or getFunctionBreakpointContexts request. */
 export interface TargetContext {
     id: string;
@@ -25,10 +27,17 @@ export interface ContextChoice {
 }
 
 /**
+ * Compares names with runs of digits by their number (`cpu2` before `cpu10`)
+ * and letters of any case alike (`bash`, `sh`, `Xorg`), in every locale.
+ */
+export const naturalCompare = new Intl.Collator("en", { numeric: true }).compare;
+
+/**
  * The items of the context checklist: the selected call-stack context first,
- * then the session's contexts, then checked entries the session does not
- * have, so that editing never drops part of a scope silently. A checked entry
- * matches a context by ID, or else by name, and is kept as it was written.
+ * then the agent's contexts sorted by name (`cpu2` before `cpu10`), then
+ * checked entries the agent does not have, so that editing never drops
+ * part of a scope silently. A checked entry matches a context by ID, or else
+ * by name, and is kept as it was written.
  */
 export function contextChoices(
     contexts: readonly TargetContext[],
@@ -45,7 +54,10 @@ export function contextChoices(
         return entry;
     };
     const selected = contexts.find((context) => context.id === selectedId);
-    const ordered = selected ? [selected, ...contexts.filter((context) => context !== selected)] : contexts;
+    const sorted = contexts
+        .filter((context) => context !== selected)
+        .sort((a, b) => naturalCompare(a.name, b.name) || naturalCompare(a.id, b.id));
+    const ordered = selected ? [selected, ...sorted] : sorted;
     const choices: ContextChoice[] = ordered.map((context) => {
         const entry = entryFor(context);
         const choice: ContextChoice = {
@@ -66,7 +78,7 @@ export function contextChoices(
             .filter((entry) => !matched.has(entry))
             .map((entry) => ({
                 label: entry,
-                description: "Not available in this session",
+                description: "Not found on the agent",
                 value: entry,
                 picked: true,
             })),
@@ -78,8 +90,61 @@ export function pickedValues(choices: readonly Pick<ContextChoice, "value">[]): 
     return [...new Set(choices.map((choice) => choice.value))];
 }
 
+/** A choice that matches the filter, with the indexes of the matched characters of its label. */
+export interface FilteredChoice<T> {
+    choice: T;
+    label: number[];
+}
+
+/**
+ * Returns the choices whose label matches `filter` with `fuzzyMatch()`, the
+ * best matches first (see `compareFuzzyMatches()`), else in their order. The
+ * ID, description and detail are not matched, so status text is not either.
+ */
+export function fuzzyFilterChoices<T extends Pick<ContextChoice, "label">>(
+    choices: readonly T[],
+    filter: string,
+): FilteredChoice<T>[] {
+    const rows: FilteredChoice<T>[] = [];
+    for (const choice of choices) {
+        const label = fuzzyMatch(choice.label, filter);
+        if (label) {
+            rows.push({ choice, label });
+        }
+    }
+    return rows.sort((a, b) => compareFuzzyMatches(a.label, b.label));
+}
+
+/** The state of the checkbox for all `rows`: checked if all of them are, mixed if only some are. */
+export function allCheckedState(
+    rows: readonly Pick<ContextChoice, "value">[],
+    checked: readonly string[],
+): "checked" | "mixed" | "unchecked" {
+    const count = rows.filter((row) => checked.includes(row.value)).length;
+    return count === 0 ? "unchecked" : count === rows.length ? "checked" : "mixed";
+}
+
+/** `checked` after a click on the checkbox for all `rows`: without them if all were checked, else with all of them. */
+export function toggleAllChecked(rows: readonly Pick<ContextChoice, "value">[], checked: readonly string[]): string[] {
+    const values = rows.map((row) => row.value);
+    if (allCheckedState(rows, checked) === "checked") {
+        return checked.filter((value) => !values.includes(value));
+    }
+    return [...new Set([...checked, ...values])];
+}
+
+/** `checked` with `value` added, or removed if it was there. */
+export function toggleChecked(checked: readonly string[], value: string): string[] {
+    return checked.includes(value) ? checked.filter((v) => v !== value) : [...checked, value];
+}
+
+/** The badge of the checklist, with the number of checked values. */
+export function selectedBadge(checked: readonly string[]): string {
+    return `${new Set(checked).size} Selected`;
+}
+
 /** Parses a comma-separated list of context IDs or names. */
-export function parseContextList(text: string): string[] {
+function parseContextList(text: string): string[] {
     return [
         ...new Set(
             text
@@ -88,6 +153,16 @@ export function parseContextList(text: string): string[] {
                 .filter((entry) => entry.length > 0),
         ),
     ];
+}
+
+/** `tags` with the contexts of the comma-separated `text` added at the end, except those already there. */
+export function addContextTags(tags: readonly string[], text: string): string[] {
+    return [...new Set([...tags, ...parseContextList(text)])];
+}
+
+/** `tags` without the one at `index`. */
+export function removeContextTag(tags: readonly string[], index: number): string[] {
+    return tags.filter((_, i) => i !== index);
 }
 
 /** "all contexts", the listed contexts, or "contexts matching <query>". */

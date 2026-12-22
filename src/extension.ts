@@ -14,7 +14,7 @@ import {
     parseFunctionBreakpointName,
 } from "./functionBreakpoint";
 import { ContextScope, TargetContext, describeContextScope } from "./contextChoices";
-import { listContexts, pickContexts } from "./contextPicker";
+import { listContexts, listSymbolContexts, pickContexts } from "./contextPicker";
 import { MissingSource, SourceLocator } from "./locateSource";
 import { pathMapProblems } from "./pathMapper";
 import { registerPathMapView } from "./pathMapView";
@@ -268,6 +268,7 @@ async function addFunctionBreakpointInContext(
         const scope = symbolFile
             ? symbolFileBreakpointScope(symbolFile.file, contexts)
             : await pickBreakpointContexts(
+                  session,
                   "Function Breakpoint Contexts",
                   contexts,
                   { contexts: selected ? [selected.id] : [] },
@@ -300,6 +301,7 @@ async function addFunctionBreakpointInContext(
 
 /** Returns the context IDs (empty for all contexts) or context query, or undefined if cancelled. */
 function pickBreakpointContexts(
+    session: vscode.DebugSession,
     title: string,
     contexts: TargetContext[],
     scope: ContextScope,
@@ -311,6 +313,7 @@ function pickBreakpointContexts(
         scope,
         selectedId: selected?.id,
         placeholder: "Check the cores to stop in",
+        session,
     });
 }
 
@@ -368,6 +371,7 @@ async function editFunctionBreakpointContexts(): Promise<void> {
         const threadId = active?.session.id === session.id ? active.threadId : undefined;
         const selected = contexts.find((context) => threadId !== undefined && context.threadId === threadId);
         const scope = await pickBreakpointContexts(
+            session,
             `Contexts for ${location}`,
             contexts,
             functionBreakpointScope(parsed),
@@ -811,7 +815,7 @@ async function replaceSymbolFile(
 async function promptSymbolScope(session: vscode.DebugSession, scope: ContextScope): Promise<ContextScope | undefined> {
     let contexts: TargetContext[] = [];
     try {
-        contexts = await listContexts(session);
+        contexts = await listSymbolContexts(session);
     } catch (err) {
         void vscode.window.showWarningMessage(
             `Could not list TCF contexts, type their IDs or names: ${err instanceof Error ? err.message : String(err)}`,
@@ -826,6 +830,9 @@ async function promptSymbolScope(session: vscode.DebugSession, scope: ContextSco
         selectedId: contexts.find((context) => threadId !== undefined && context.threadId === threadId)?.id,
         placeholder: "Check the contexts the symbols apply to, or check none for all contexts",
         allowTyped: true,
+        session,
+        queryFilter: "symbolGroups",
+        symbolFile: true,
     });
 }
 

@@ -31,6 +31,7 @@ jobs:
         runs-on: ubuntu-latest
         permissions:
             contents: write
+            pull-requests: write
             id-token: write
         steps:
             - name: Ensure running on main branch
@@ -103,7 +104,7 @@ jobs:
                   git config user.email "github-actions[bot]@users.noreply.github.com"
                   git add package.json package-lock.json CHANGELOG.md
                   bump="${RELEASE_TYPE#stable-}"
-                  git commit -m "Bump ${bump} for ${{ steps.version.outputs.tag }} release"
+                  git commit -s -m "Bump ${bump} for ${{ steps.version.outputs.tag }} release"
 
             - name: Strip Unreleased header for packaging
               run: sed -i '/^## \[Unreleased\]$/,/^$/{/^## \[Unreleased\]$/d;/^$/d;}' CHANGELOG.md
@@ -112,11 +113,11 @@ jobs:
               run: |
                 set -euo pipefail
                 npm sbom --sbom-format=spdx --sbom-type=application --package-lock-only | node scripts/sbom-runtime.mjs > sbom.spdx.json
-              
+
             - name: Save the VSIX path
               run: |
                 VSIX_PATH="simics-target-debug-${{ steps.version.outputs.new_version }}.vsix"
-                echo "VSIX_PATH=$VSIX_PATH" >> $GITHUB_ENV
+                echo "VSIX_PATH=$VSIX_PATH" >> "$GITHUB_ENV"
 
             - name: Package extension
               run: |
@@ -134,11 +135,23 @@ jobs:
                   bash ./scripts/build-release-notes.sh "${{ steps.version.outputs.new_version }}" > "$RUNNER_TEMP/release-notes.md"
                   cat "$RUNNER_TEMP/release-notes.md" >> "$GITHUB_STEP_SUMMARY"
 
-            - name: Push main and tag
+            - name: Push release branch and tag, then open a PR with auto-merge
               if: ${{ !inputs.dry-run && inputs.release-type != 'pre-release' }}
+              env:
+                  GH_TOKEN: ${{ github.token }}
+                  TAG: ${{ steps.version.outputs.tag }}
               run: |
-                  git tag "${{ steps.version.outputs.tag }}"
-                  git push --atomic origin main "${{ steps.version.outputs.tag }}"
+                  branch="release/$TAG"
+                  git tag "$TAG"
+                  git push --atomic origin "HEAD:refs/heads/$branch" "refs/tags/$TAG"
+                  pr=$(gh pr create \
+                    --base main \
+                    --head "$branch" \
+                    --title "Release $TAG" \
+                    --body "Merge the version bump and changelog for $TAG into main. Uses a merge-commit so the tag is a direct descendant of the trunk of the repository." \
+                  )
+                  echo "$pr" >> "$GITHUB_STEP_SUMMARY"
+                  gh pr merge "$pr" --auto --merge
 
             - name: Publish to VS Code Marketplace
               if: ${{ !inputs.dry-run }}

@@ -54,6 +54,13 @@ npx prettier --write <file>
 - For TCF protocol details and a CLI to query a live agent, see the `tcf`
   skill in `.github/skills/`.
 
+## Releases
+
+Run [Release](.github/workflows/release.yml) from `main`. A stable release tags the version bump, opens a PR and publishes without waiting for a merge.
+Once the required approvals and checks pass, GitHub creates a merge commit so the tagged commit stays in `main`'s history.
+Wait for the merge before starting the next release.
+Pre-releases publish without a PR or tag. A dry run previews either kind without pushing or publishing.
+
 ## Source layout
 
 - `src/extension.ts` – VS Code entry point, registers the `simics-target-debug`

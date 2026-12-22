@@ -28,7 +28,7 @@ concurrency:
 
 jobs:
     release:
-        runs-on: intel-ubuntu-latest
+        runs-on: ubuntu-latest
         permissions:
             contents: write
             id-token: write

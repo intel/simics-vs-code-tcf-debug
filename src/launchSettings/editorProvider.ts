@@ -15,7 +15,7 @@ import {
 } from "./launchJson";
 import { isContextSession } from "@/contextSessionManager";
 import { TargetContext } from "@/contextChoices";
-import { listContexts, pickContexts } from "@/contextPicker";
+import { listSymbolContexts, pickContexts } from "@/contextPicker";
 import { StateMessage, WebviewMessage } from "./protocol";
 import {
     Field,
@@ -341,7 +341,7 @@ async function pickItemContexts(
     }
     let contexts: TargetContext[] = [];
     try {
-        contexts = await listContexts(session);
+        contexts = await listSymbolContexts(session);
     } catch (err) {
         void vscode.window.showWarningMessage(
             `Could not list TCF contexts, type their IDs or names: ${err instanceof Error ? err.message : String(err)}`,

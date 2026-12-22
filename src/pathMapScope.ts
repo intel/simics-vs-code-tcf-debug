@@ -1,6 +1,6 @@
 import * as vscode from "vscode";
 import { ContextScope, TargetContext } from "./contextChoices";
-import { listContexts, pickContexts } from "./contextPicker";
+import { listSymbolContexts, pickContexts } from "./contextPicker";
 import { PathMapRule } from "./pathMapper";
 
 type Scope = Pick<PathMapRule, "contexts" | "contextQuery">;
@@ -26,7 +26,7 @@ export async function promptPathMapScope(
 ): Promise<Scope | undefined> {
     let contexts: TargetContext[] = [];
     try {
-        contexts = await listContexts(session);
+        contexts = await listSymbolContexts(session);
     } catch (err) {
         void vscode.window.showWarningMessage(
             `Could not list TCF contexts, type their IDs: ${err instanceof Error ? err.message : String(err)}`,

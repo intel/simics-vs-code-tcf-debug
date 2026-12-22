@@ -632,7 +632,13 @@ export class TcfDebugSession extends DebugSession {
                     args !== null &&
                     "includeContainers" in args &&
                     args.includeContainers === true;
-                if (includeContainers) {
+                if (command === "getSymbolContexts") {
+                    // A context query cannot compare two attributes, so SymbolsGroup=ID is checked here.
+                    ids = this.contextOrder.filter((id) => {
+                        const ctx = this.contexts.get(id);
+                        return ctx?.SymbolsGroup === id && ctx.CanSuspend === true;
+                    });
+                } else if (includeContainers) {
                     ids = this.contextOrder;
                 } else if (this.channel?.hasService("ContextQuery")) {
                     const [result] = await this.channel.command("ContextQuery", "query", "HasState=true");

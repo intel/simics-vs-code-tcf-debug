@@ -253,6 +253,11 @@ Works like "Load symbols" in the Eclipse TCF client:
   attaching, for each listed context, or for all contexts (`""`) with a
   `ContextQuery`. `MemoryMap.set` takes a single context, so a file with
   several contexts is set in each one's map.
+- The agent matches a region's `ContextQuery` only against memory contexts
+  (`CONTEXT_GROUP_PROCESS`, reported as a `ProcessID` equal to the ID):
+  Simics processors, OS awareness processes. Threads use their process's
+  map, so a query that selects only threads adds the file nowhere. A query
+  the agent cannot parse matches every context.
 - The region has `FileName`, plus `BaseAddress` for an offset (as Simics
   `add-symbol-file -relative` uses) or `Addr` for an absolute load address.
   The agent removes the regions when the session ends.
@@ -260,8 +265,15 @@ Works like "Load symbols" in the Eclipse TCF client:
 - The session's own regions are recognized by their `ID`, unique per session.
   Regions from elsewhere are read with `MemoryMap.get` for the `ProcessID` of
   each core or thread.
-- The context picker lists `ContextQuery.query("HasState=true")`, or stateful
-  RunControl contexts without that service.
+- The context pickers of symbol files and path map rules (the
+  `getSymbolContexts` request, also in the launch configurations editor)
+  list the RunControl contexts that are their own `SymbolsGroup` and have
+  `CanSuspend` true: cores and processes, not threads, and not the
+  register groups the Simics agent adds below a core (CPUID, MSR). A
+  context query cannot compare two attributes, so `ContextQuery` is not
+  used for this. Function breakpoints
+  (`getFunctionBreakpointContexts`) list `ContextQuery.query("HasState=true")`,
+  or stateful RunControl contexts without that service.
 - Saving rewrites `symbolFiles` of the uniquely named configuration in
   `.vscode/launch.json`, keeping other properties and comments.
 

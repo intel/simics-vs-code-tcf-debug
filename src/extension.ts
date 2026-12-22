@@ -14,7 +14,7 @@ import {
     parseFunctionBreakpointName,
 } from "./functionBreakpoint";
 import { ContextScope, TargetContext, describeContextScope } from "./contextChoices";
-import { listContexts, pickContexts } from "./contextPicker";
+import { listContexts, listSymbolContexts, pickContexts } from "./contextPicker";
 import { MissingSource, SourceLocator } from "./locateSource";
 import { pathMapProblems } from "./pathMapper";
 import { registerPathMapView } from "./pathMapView";
@@ -811,7 +811,7 @@ async function replaceSymbolFile(
 async function promptSymbolScope(session: vscode.DebugSession, scope: ContextScope): Promise<ContextScope | undefined> {
     let contexts: TargetContext[] = [];
     try {
-        contexts = await listContexts(session);
+        contexts = await listSymbolContexts(session);
     } catch (err) {
         void vscode.window.showWarningMessage(
             `Could not list TCF contexts, type their IDs or names: ${err instanceof Error ? err.message : String(err)}`,

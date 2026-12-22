@@ -8,6 +8,13 @@ All notable changes to the Simics Target Debug extension will be documented here
 
 - The checklist of contexts is sorted by name, with numbers by value:
   `cpu2` comes before `cpu10`.
+- The checklist of contexts for symbol files and path map rules, in the
+  context picker and in the launch configurations editor, lists the
+  contexts that are their own symbol group (`SymbolsGroup`) and can be
+  suspended (`CanSuspend`), such as processor cores and processes,
+  instead of the contexts with state. Threads are no longer listed, as
+  they use the symbols of their process. Function breakpoints still list
+  the contexts with state.
 
 ## [0.8.0] - 2026-12-22
 

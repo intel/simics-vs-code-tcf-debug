@@ -20,6 +20,14 @@ export function listContexts(session: vscode.DebugSession, includeContainers = f
     ) as Promise<TargetContext[]>;
 }
 
+/**
+ * The contexts of a session that symbol files and path map rules can apply
+ * to: those that are their own symbol group, such as cores and processes.
+ */
+export function listSymbolContexts(session: vscode.DebugSession): Promise<TargetContext[]> {
+    return session.customRequest("getSymbolContexts") as Promise<TargetContext[]>;
+}
+
 export interface PickContextsOptions {
     title: string;
     /** The contexts to offer. Checked entries that are not among them are kept as extra items. */

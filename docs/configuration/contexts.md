@@ -59,7 +59,10 @@ It first offers:
 - **All contexts**.
 - The context that is selected in the Call Stack view.
 - **Pick Contexts...**, which shows a checklist of the contexts of the
-  session that can run, such as its processor cores.
+  session. For function breakpoints, these are the contexts that can run,
+  such as processor cores and threads. For symbol files and path map rules,
+  these are the contexts with symbols of their own, such as processor cores
+  and the processes of OS awareness, but not threads.
 - **Context Query...**, which asks for a query.
 
 The checklist and the query have a Back button to the first step.

@@ -651,6 +651,17 @@ button.pick.pressed {
     color: inherit;
 }
 
+/* The characters that the filter matched. */
+.checklist mark {
+    font-weight: 600;
+    color: var(--vscode-list-highlightForeground);
+    background: none;
+}
+
+.checklist li.active mark {
+    color: var(--vscode-list-focusHighlightForeground);
+}
+
 .checklist .none {
     grid-column: 2 / -1;
 }

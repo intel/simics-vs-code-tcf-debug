@@ -4,6 +4,8 @@
  * can be tested and used by the webview.
  */
 
+import { compareFuzzyMatches, fuzzyMatch } from "./fuzzyMatch";
+
 /** A context the agent offers to pick, from the getSymbolContexts or getFunctionBreakpointContexts request. */
 export interface TargetContext {
     id: string;
@@ -105,16 +107,29 @@ export function pickedValues(choices: readonly Pick<ContextChoice, "value">[]): 
     return [...new Set(choices.map((choice) => choice.value))];
 }
 
-/** The choices whose label, description or detail contain `filter`, ignoring case. */
-export function filterChoices<T extends Pick<ContextChoice, "label" | "description" | "detail">>(
+/** A choice that matches the filter, with the indexes of the matched characters of its label. */
+export interface FilteredChoice<T> {
+    choice: T;
+    label: number[];
+}
+
+/**
+ * Returns the choices whose label matches `filter` with `fuzzyMatch()`, the
+ * best matches first (see `compareFuzzyMatches()`), else in their order. The
+ * ID, description and detail are not matched, so status text is not either.
+ */
+export function fuzzyFilterChoices<T extends Pick<ContextChoice, "label">>(
     choices: readonly T[],
     filter: string,
-): T[] {
-    const lower = filter.trim().toLowerCase();
-    return choices.filter(
-        (choice) =>
-            !lower || [choice.label, choice.description, choice.detail].some((t) => t?.toLowerCase().includes(lower)),
-    );
+): FilteredChoice<T>[] {
+    const rows: FilteredChoice<T>[] = [];
+    for (const choice of choices) {
+        const label = fuzzyMatch(choice.label, filter);
+        if (label) {
+            rows.push({ choice, label });
+        }
+    }
+    return rows.sort((a, b) => compareFuzzyMatches(a.label, b.label));
 }
 
 /** The state of the checkbox for all `rows`: checked if all of them are, mixed if only some are. */

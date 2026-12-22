@@ -6,7 +6,7 @@ import {
     caseSensitiveNaturalCompare,
     contextChoices,
     describeContextScope,
-    filterChoices,
+    fuzzyFilterChoices,
     pickedValues,
     removeContextTag,
     scopeMenuItems,
@@ -53,6 +53,10 @@ test("contextChoices sorts the contexts by name", () => {
     assert.deepEqual(
         contextChoices(contexts, ["gone"], "s").map((c) => c.value),
         ["s", "z", "x", "a", "b", "c", "gone"],
+    );
+    assert.deepEqual(
+        fuzzyFilterChoices(contextChoices(contexts, []), "").map(({ choice }) => choice.label),
+        ["Alpha", "Xorg", "board.cpu2", "board.cpu2", "board.cpu10", "zeta"],
     );
 });
 
@@ -109,16 +113,29 @@ test("addContextTags adds typed text without duplicates", () => {
     assert.deepEqual(addContextTags(["cpu0"], " , "), ["cpu0"]);
 });
 
-// The filter matches the name, the ID and the status, ignoring case and the
-// spaces around it.
-test("filterChoices matches label, description and detail", () => {
-    const choices = contextChoices(CONTEXTS, ["gone"], "core-1");
-    const labels = (filter: string) => filterChoices(choices, filter).map((c) => c.label);
-    assert.deepEqual(labels(""), ["board.cpu1", "board.cpu0", "gone"]);
-    assert.deepEqual(labels(" CPU0 "), ["board.cpu0"]);
-    assert.deepEqual(labels("core-1"), ["board.cpu1"]);
-    assert.deepEqual(labels("not found"), ["gone"]);
-    assert.deepEqual(labels("nothing"), []);
+// The filter matches the name as a subsequence, never the ID or the status
+// text. Equally good matches keep their order.
+test("fuzzyFilterChoices matches the label only and keeps the order of equal matches", () => {
+    const choices = contextChoices(CONTEXTS, ["gone"]);
+    const matches = (filter: string) =>
+        fuzzyFilterChoices(choices, filter).map(({ choice, label }) => [choice.label, label]);
+    assert.deepEqual(matches("bc0"), [["board.cpu0", [0, 6, 9]]]);
+    assert.deepEqual(matches("C1"), [["board.cpu1", [6, 9]]]);
+    assert.deepEqual(matches("re-0"), []);
+    assert.deepEqual(
+        matches("o").map(([name]) => name),
+        ["board.cpu0", "board.cpu1", "gone"],
+    );
+    assert.deepEqual(matches("cpu0core"), []);
+    assert.deepEqual(matches("not found"), []);
+});
+
+test("fuzzyFilterChoices puts the best matches first", () => {
+    const choices = ["anders bertil", "cab", "abba"].map((label) => ({ label }));
+    assert.deepEqual(
+        fuzzyFilterChoices(choices, "ab").map(({ choice }) => choice.label),
+        ["cab", "abba", "anders bertil"],
+    );
 });
 
 // The checkbox for all rows only looks at the rows shown, so it checks or

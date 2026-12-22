@@ -5,7 +5,7 @@ import {
     type TargetContext,
     allCheckedState,
     contextChoices,
-    filterChoices,
+    fuzzyFilterChoices,
     pickedValues,
     selectedBadge,
     toggleAllChecked,
@@ -19,6 +19,27 @@ import {
  * Up on the first row goes back to the filter. Enter is OK, Escape closes
  * without a change.
  */
+
+/** `text` with the characters at `indexes` in `<mark>`. */
+function Highlighted({ text, indexes }: { text: string; indexes?: readonly number[] }) {
+    if (!indexes || indexes.length === 0) {
+        return <>{text}</>;
+    }
+    const marked = new Set(indexes);
+    const parts: React.ReactNode[] = [];
+    let start = 0;
+    while (start < text.length) {
+        const isMarked = marked.has(start);
+        let end = start + 1;
+        while (end < text.length && marked.has(end) === isMarked) {
+            end++;
+        }
+        const part = text.slice(start, end);
+        parts.push(isMarked ? <mark key={start}>{part}</mark> : part);
+        start = end;
+    }
+    return <>{parts}</>;
+}
 
 export function ContextChecklist({
     title,
@@ -74,8 +95,9 @@ export function ContextChecklist({
     }, [loaded]);
 
     const choices = loaded && "choices" in loaded ? loaded.choices : [];
-    const rows = filterChoices(choices, filter);
-    const all = allCheckedState(rows, checked);
+    const rows = fuzzyFilterChoices(choices, filter);
+    const rowChoices = rows.map((row) => row.choice);
+    const all = allCheckedState(rowChoices, checked);
     React.useEffect(() => {
         if (allBox.current) {
             allBox.current.indeterminate = all === "mixed";
@@ -117,7 +139,7 @@ export function ContextChecklist({
             case " ":
                 if (e.target === listBox.current && rows[active]) {
                     e.preventDefault();
-                    setChecked(toggleChecked(checked, rows[active].value));
+                    setChecked(toggleChecked(checked, rows[active].choice.value));
                 }
                 return;
             default:
@@ -143,7 +165,7 @@ export function ContextChecklist({
                 disabled={rows.length === 0}
                 aria-label="Check all"
                 title="Check all"
-                onChange={() => setChecked(toggleAllChecked(rows, checked))}
+                onChange={() => setChecked(toggleAllChecked(rowChoices, checked))}
             />
             <input
                 ref={filterBox}
@@ -170,7 +192,7 @@ export function ContextChecklist({
                 tabIndex={rows.length > 0 ? 0 : -1}
                 hidden={rows.length === 0}
             >
-                {rows.map((row, i) => (
+                {rows.map(({ choice: row, label }, i) => (
                     <li
                         key={`${i}:${row.value}`}
                         id={`${listId}-${i}`}
@@ -191,7 +213,9 @@ export function ContextChecklist({
                             onChange={() => setChecked(toggleChecked(checked, row.value))}
                         />
                         <span className="entry">
-                            <span>{row.label}</span>
+                            <span>
+                                <Highlighted text={row.label} indexes={label} />
+                            </span>
                             {row.description && <span className="muted">{row.description}</span>}
                         </span>
                     </li>

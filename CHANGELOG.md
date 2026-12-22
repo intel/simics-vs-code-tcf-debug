@@ -22,6 +22,10 @@ All notable changes to the Simics Target Debug extension will be documented here
   files and path map rules, only the contexts of **Pick…** and their
   ancestors are suggested. Contexts without state inside a context with
   state are not suggested.
+- The filter of the **Pick…** checklist in the launch configurations
+  editor matches the typed characters in order in the name of a context,
+  such as `bc0` for `board.cpu0`, and marks the matched characters. The
+  contexts with the most typed characters next to each other come first.
 
 ### Changed
 

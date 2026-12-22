@@ -83,6 +83,9 @@ Pre-releases publish without a PR or tag. A dry run previews either kind without
 - `src/contextChoices.ts` – the items of the context pickers: the scope
   menu, the checklist sorted by name, the tags of the launch configurations
   editor (no `vscode` dependency, also used by its webview).
+- `src/fuzzyMatch.ts` – the fuzzy filter of the **Pick…** checklist: the
+  typed characters in order, the best matches first (no `vscode`
+  dependency).
 - `src/contextQuery.ts` – checks and completes typed TCF context queries
   (no `vscode` dependency, also used by the launch configurations editor's
   webview). The completions' contexts and attributes come from the

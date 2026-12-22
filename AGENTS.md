@@ -80,6 +80,9 @@ Pre-releases publish without a PR or tag. A dry run previews either kind without
 - `src/symbolFiles.ts` – symbol files from the debug configuration, sent to
   the agent's memory map.
 - `src/settings.ts` – VS Code settings passed to the debug adapter.
+- `src/contextChoices.ts` – the items of the context pickers: the scope
+  menu, the checklist sorted by name, the tags of the launch configurations
+  editor (no `vscode` dependency, also used by its webview).
 - `src/contextQuery.ts` – checks and completes typed TCF context queries
   (no `vscode` dependency). The completions' contexts and attributes come
   from the `getContextQueryData` request; for symbol files and path map
@@ -112,7 +115,13 @@ Pre-releases publish without a PR or tag. A dry run previews either kind without
 - `src/launchSettings/` – the launch configurations editor: reading and
   editing `launch.json` (`launchJson.ts`), form fields from `package.json`
   (`schema.ts`), the custom editor (`editorProvider.ts`) and the form in its
-  webview (`src/webview/launchSettings/`).
+  webview (`src/webview/launchSettings/`). The "Applies to" row of symbol
+  files and path map rules, with the contexts as tags or a context query, is
+  `components/appliesTo.tsx` there. Its "Pick…" button opens the checklist
+  panel of `components/contextChecklist.tsx`, which gets the contexts with
+  the `listContexts` request. The extension answers it with a reply of the
+  same type (`ReplyMessage` in `protocol.ts`), from a running session to the
+  agent.
 - `src/tcf/channel.ts` – TCF TCP channel: framing, escaping, tokens, events.
 - `src/tcf/json.ts` – JSON parsing that keeps 64-bit integers exact (`bigint`).
 - `src/tcf/traceSilence.ts` – the `tcfTrace.silence` rules.
@@ -282,10 +291,10 @@ Works like "Load symbols" in the Eclipse TCF client:
   Regions from elsewhere are read with `MemoryMap.get` for the `ProcessID` of
   each core or thread.
 - The context pickers of symbol files and path map rules (the
-  `getSymbolContexts` request, also in the launch configurations editor)
-  list the RunControl contexts that are their own `SymbolsGroup` and have
-  `CanSuspend` true: cores and processes, not threads, and not the
-  register groups the Simics agent adds below a core (CPUID, MSR). A
+  `getSymbolContexts` request, and "Pick…" in the launch configurations
+  editor) list the RunControl contexts that are their own `SymbolsGroup`
+  and have `CanSuspend` true: cores and processes, not threads, and not
+  the register groups the Simics agent adds below a core (CPUID, MSR). A
   context query cannot compare two attributes, so `ContextQuery` is not
   used for this. Function breakpoints
   (`getFunctionBreakpointContexts`) list `ContextQuery.query("HasState=true")`,

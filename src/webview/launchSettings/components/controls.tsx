@@ -1,6 +1,6 @@
 import * as React from "react";
-import type { JsonPath } from "@/launchSettings/protocol";
-import { type ContextScope, parseContextList } from "@/contextChoices";
+import type { JsonPath, Reply } from "@/launchSettings/protocol";
+import type { TargetContext } from "@/contextChoices";
 import {
     type BrowsePick,
     type Field,
@@ -11,9 +11,9 @@ import {
     fieldPath,
     itemGrid,
     parseInput,
-    readContextScope,
-    withContextScope,
 } from "@/launchSettings/schema";
+import { focusKey, focusLater } from "../focus";
+import { AppliesTo } from "./appliesTo";
 
 /*
  * The inputs of the launch configurations form, laid out like the Settings
@@ -29,31 +29,13 @@ export interface Editor {
     isMissing(path: JsonPath): boolean;
     /** Opens launch.json as text, for values the form cannot edit. */
     openText(): void;
-    /** Picks the contexts of the list item at `path` from the running session. */
-    pickContexts(path: JsonPath): void;
-    /** True if a session runs to the configuration's agent, so that pickContexts can list its contexts. */
-    canPickContexts: boolean;
-}
-
-/** The data-focus key of a control to focus when the next state is shown. */
-let pendingFocus: string | undefined;
-
-/** Focuses the control with data-focus `key` when it is shown, for example in a row not added yet. */
-export function focusLater(key: string): void {
-    pendingFocus = key;
-}
-
-/** Focuses the control asked for with focusLater, if it is shown now. */
-export function applyFocusLater(): void {
-    const key = pendingFocus;
-    pendingFocus = undefined;
-    if (key) {
-        document.querySelector<HTMLElement>(`[data-focus="${CSS.escape(key)}"]`)?.focus();
-    }
-}
-
-function focusKey(path: JsonPath): string {
-    return `field:${path.join("/")}`;
+    /** Lists the contexts of the configuration's agent, to check in the panel of "Pick…"; `idsOnly` if only IDs can be typed instead. */
+    listContexts(idsOnly: boolean): Promise<Reply<TargetContext[]>>;
+    /** The configuration's agent, see agentAddress. */
+    agent: string;
+    /** The key of the list item whose panel below its "Applies to" row is open. Only one is open at a time. */
+    openPanel?: string;
+    setOpenPanel(key: string | undefined): void;
 }
 
 /** A toolbar button showing only a codicon, like in VS Code view title bars. */
@@ -358,10 +340,7 @@ function ItemHead({ field }: { field?: Field }) {
     );
 }
 
-/**
- * A list item: a row with a cell per property, and below it a row with the
- * contexts or context query, from the first column to the last text field.
- */
+/** A list item: a row with a cell per property, and below it the "Applies to" row. */
 function ObjectItem({
     field,
     grid,
@@ -377,8 +356,6 @@ function ObjectItem({
     edit: Editor;
     removeButton: React.ReactNode;
 }) {
-    /** The contexts choice made while nothing is saved for it yet, such as Contexts before any is typed. */
-    const [chosenScope, setChosenScope] = React.useState<ScopeMode>("all");
     const style = { gridTemplateColumns: grid.template };
     const removeCell = (
         <div className="cell center">
@@ -399,7 +376,6 @@ function ObjectItem({
     }
     const item = row as Record<string, unknown>;
     const path: JsonPath = [field.key, index];
-    const scope = grid.scope && contextScopeControls(item, path, edit, chosenScope, setChosenScope);
     const cellView = (cell: ItemCell, i: number) => {
         switch (cell.kind) {
             case "field": {
@@ -441,105 +417,9 @@ function ObjectItem({
     return (
         <div className="item" style={style}>
             {grid.cells.map(cellView)}
-            {scope && (
-                <div className="cell" style={{ gridColumn: `1 / ${grid.scopeEnd}` }}>
-                    <ItemHead field={grid.scope} />
-                    <div className="scope-controls">
-                        {scope.choice}
-                        {scope.text && <div className="context-scope-text">{scope.text}</div>}
-                    </div>
-                </div>
-            )}
+            {grid.scope && <AppliesTo item={item} path={path} grid={grid} edit={edit} />}
         </div>
     );
-}
-
-type ScopeMode = "all" | "contexts" | "query";
-
-const CONTEXTS_INPUT: Field = {
-    key: "contexts",
-    label: "Contexts",
-    kind: "string",
-    default: "Separated by commas",
-};
-const QUERY_INPUT: Field = { key: "contextQuery", label: "Context Query", kind: "string" };
-
-/**
- * The controls of the contexts of a list item: the choice of all, listed IDs
- * or names, or a context query, and the text box of the latter two. `chosen`
- * is the choice made while nothing is saved for it yet. Each change writes
- * the whole item, so that the attributes of the other choices are removed at
- * the same time.
- */
-function contextScopeControls(
-    item: Record<string, unknown>,
-    path: JsonPath,
-    edit: Editor,
-    chosen: ScopeMode,
-    setChosen: (mode: ScopeMode) => void,
-): { choice: React.ReactNode; text?: React.ReactNode } {
-    const scope = readContextScope(item);
-    const saved: ScopeMode = "contextQuery" in scope ? "query" : scope.contexts.length > 0 ? "contexts" : "all";
-    const mode = saved === "all" ? chosen : saved;
-    const write = (next: ContextScope) => edit.set(path, withContextScope(item, next));
-    const textEditor = (toScope: (text: string) => ContextScope): Editor => ({
-        ...edit,
-        set: (_path, value) => write(toScope(String(value))),
-        remove: () => write({ contexts: [] }),
-        isMissing: () => false,
-    });
-    const choice = (
-        <div className="input-row context-scope">
-            <select
-                aria-label="Contexts"
-                value={mode}
-                onChange={(e) => {
-                    setChosen(e.target.value as ScopeMode);
-                    if (saved !== "all") {
-                        write({ contexts: [] });
-                    }
-                }}
-            >
-                <option value="all">All contexts</option>
-                <option value="contexts">Contexts</option>
-                <option value="query">Context query</option>
-            </select>
-            <IconButton
-                icon="checklist"
-                label="Pick Contexts..."
-                title={
-                    edit.canPickContexts
-                        ? "Pick from the contexts of the running session"
-                        : "Start a session to this agent to pick from its contexts"
-                }
-                disabled={!edit.canPickContexts}
-                onClick={() => edit.pickContexts(path)}
-            />
-        </div>
-    );
-    if (mode === "contexts") {
-        const text = (
-            <TextInput
-                field={CONTEXTS_INPUT}
-                value={"contexts" in scope && scope.contexts.length > 0 ? scope.contexts.join(", ") : undefined}
-                path={[...path, "contexts"]}
-                edit={textEditor((text) => ({ contexts: parseContextList(text) }))}
-            />
-        );
-        return { choice, text };
-    }
-    if (mode === "query") {
-        const text = (
-            <TextInput
-                field={QUERY_INPUT}
-                value={"contextQuery" in scope ? scope.contextQuery : undefined}
-                path={[...path, "contextQuery"]}
-                edit={textEditor((text) => (text.trim() ? { contextQuery: text.trim() } : { contexts: [] }))}
-            />
-        );
-        return { choice, text };
-    }
-    return { choice };
 }
 
 export function Unsupported({ value, edit }: { value: unknown; edit: Editor }) {

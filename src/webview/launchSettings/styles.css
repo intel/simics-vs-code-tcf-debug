@@ -416,25 +416,241 @@ button:disabled {
     max-width: none;
 }
 
-.context-scope select {
-    flex: 1;
-    min-width: 0;
+/* The label line of "Applies to": the hover of its info icon lies over the box below. */
+.applies-to .head {
+    position: relative;
 }
 
-/* The contexts choice, then the text box of the contexts or query. */
-.scope-controls {
+.head .end {
+    margin-left: auto;
+}
+
+.item .head button.link {
+    height: 18px;
+    padding: 0;
+}
+
+.head .info {
+    border-radius: 3px;
+    cursor: default;
+}
+
+.head .info:hover,
+.head .info:focus-visible {
+    color: var(--vscode-foreground);
+    background: var(--vscode-toolbar-hoverBackground);
+}
+
+.head .info:focus-visible {
+    outline: 1px solid var(--vscode-focusBorder);
+}
+
+/* One line, as high as the box it covers. */
+.info-hover {
+    position: absolute;
+    top: calc(100% + 4px);
+    left: 0;
+    z-index: 10;
+    box-sizing: border-box;
+    width: max-content;
+    height: 28px;
+    padding: 4px 8px;
+    line-height: 18px;
+    white-space: nowrap;
+    color: var(--vscode-editorHoverWidget-foreground);
+    background: var(--vscode-editorHoverWidget-background);
+    border: 1px solid var(--vscode-editorHoverWidget-border);
+    box-shadow: 0 2px 8px var(--vscode-widget-shadow, rgba(0, 0, 0, 0.36));
+    pointer-events: none;
+}
+
+/* The contexts as tags, then a text box for the next one. Long tags get a line of their own. */
+.tags {
+    box-sizing: border-box;
     display: flex;
-    align-items: flex-start;
-    gap: 8px;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+    min-height: 28px;
+    padding: 3px 6px;
+    line-height: 18px;
+    color: var(--vscode-settings-textInputForeground, var(--vscode-input-foreground));
+    background: var(--vscode-settings-textInputBackground, var(--vscode-input-background));
+    border: 1px solid var(--vscode-settings-textInputBorder, var(--vscode-input-border, transparent));
+    cursor: text;
 }
 
-.scope-controls > .context-scope {
-    flex: 0 0 180px;
+.tags:focus-within {
+    outline: 1px solid var(--vscode-focusBorder);
+    outline-offset: -1px;
 }
 
-.scope-controls > .context-scope-text {
-    flex: 1;
+.tag {
+    box-sizing: border-box;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    max-width: 100%;
+    height: 20px;
+    padding: 0 2px 0 6px;
+    white-space: nowrap;
+    background: color-mix(in srgb, var(--vscode-foreground) 8%, transparent);
+    border: 1px solid color-mix(in srgb, var(--vscode-foreground) 16%, transparent);
+    border-radius: 3px;
+    cursor: default;
+}
+
+.tag-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.item .tag button.tag-remove {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: 16px;
+    height: 16px;
+    padding: 0;
+    color: var(--vscode-descriptionForeground);
+    background: none;
+    border: none;
+    border-radius: 3px;
+}
+
+.item .tag button.tag-remove:hover {
+    color: var(--vscode-foreground);
+    background: var(--vscode-toolbar-hoverBackground);
+}
+
+.tag-remove .codicon {
+    font-size: 14px;
+}
+
+.item .tags input[type="text"] {
+    flex: 1 0 80px;
+    width: auto;
+    min-width: 80px;
+    height: 20px;
+    padding: 0;
+    background: none;
+    border: none;
+}
+
+.item .tags input[type="text"]:focus {
+    outline: none;
+}
+
+button.pick {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    white-space: nowrap;
+}
+
+button.pick.pressed {
+    outline: 1px solid var(--vscode-focusBorder);
+    outline-offset: -1px;
+}
+
+/* A panel below a row, as wide as the whole item. */
+.item-panel {
+    grid-column: 1 / -1;
     min-width: 0;
+}
+
+.panel {
+    box-sizing: border-box;
+    padding: 12px;
+    line-height: 18px;
+    background: var(--vscode-editorHoverWidget-background);
+    border: 1px solid var(--vscode-editorHoverWidget-border);
+}
+
+.muted {
+    color: var(--vscode-descriptionForeground);
+}
+
+/* The checklist: a column of checkboxes, then the names, which start where the filter box starts. */
+.checklist {
+    display: grid;
+    grid-template-columns: 24px minmax(0, 1fr) max-content max-content;
+    gap: 8px;
+    align-items: center;
+    padding: 8px;
+}
+
+.checklist input[type="checkbox"] {
+    justify-self: center;
+}
+
+.checklist .badge {
+    padding: 0 8px;
+    font-size: 11px;
+    line-height: 18px;
+    color: var(--vscode-badge-foreground);
+    background: var(--vscode-badge-background);
+    border-radius: 9px;
+}
+
+.checklist ul {
+    grid-column: 1 / -1;
+    max-height: 240px;
+    margin: 0;
+    padding: 0;
+    overflow-y: auto;
+    list-style: none;
+}
+
+.checklist ul:focus {
+    outline: none;
+}
+
+.checklist li {
+    display: grid;
+    grid-template-columns: 24px minmax(0, 1fr);
+    column-gap: 8px;
+    align-items: center;
+    height: 24px;
+    border-radius: 3px;
+    cursor: pointer;
+}
+
+.checklist li:hover {
+    background: var(--vscode-list-hoverBackground);
+}
+
+.checklist li.active {
+    color: var(--vscode-list-activeSelectionForeground);
+    background: var(--vscode-list-activeSelectionBackground);
+}
+
+.checklist ul:focus li.active {
+    outline: 1px solid var(--vscode-list-focusOutline, var(--vscode-focusBorder));
+    outline-offset: -1px;
+}
+
+.checklist .entry {
+    display: flex;
+    gap: 8px;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+}
+
+.checklist .muted {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.checklist li.active .muted {
+    color: inherit;
+}
+
+.checklist .none {
+    grid-column: 2 / -1;
 }
 
 .fold-down {

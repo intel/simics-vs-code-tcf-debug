@@ -48,9 +48,9 @@ export function caseSensitiveNaturalCompare(a: string, b: string): number {
 
 /**
  * The items of the context checklist: the selected call-stack context first,
- * then the session's contexts sorted by name with caseSensitiveNaturalCompare
+ * then the agent's contexts sorted by name with caseSensitiveNaturalCompare
  * (`cpu2` before `cpu10`, `Xorg` before `bash`), then
- * checked entries the session does not have, so that editing never drops
+ * checked entries the agent does not have, so that editing never drops
  * part of a scope silently. A checked entry matches a context by ID, or else
  * by name, and is kept as it was written.
  */
@@ -93,7 +93,7 @@ export function contextChoices(
             .filter((entry) => !matched.has(entry))
             .map((entry) => ({
                 label: entry,
-                description: "Not available in this session",
+                description: "Not found on the agent",
                 value: entry,
                 picked: true,
             })),
@@ -105,8 +105,48 @@ export function pickedValues(choices: readonly Pick<ContextChoice, "value">[]): 
     return [...new Set(choices.map((choice) => choice.value))];
 }
 
+/** The choices whose label, description or detail contain `filter`, ignoring case. */
+export function filterChoices<T extends Pick<ContextChoice, "label" | "description" | "detail">>(
+    choices: readonly T[],
+    filter: string,
+): T[] {
+    const lower = filter.trim().toLowerCase();
+    return choices.filter(
+        (choice) =>
+            !lower || [choice.label, choice.description, choice.detail].some((t) => t?.toLowerCase().includes(lower)),
+    );
+}
+
+/** The state of the checkbox for all `rows`: checked if all of them are, mixed if only some are. */
+export function allCheckedState(
+    rows: readonly Pick<ContextChoice, "value">[],
+    checked: readonly string[],
+): "checked" | "mixed" | "unchecked" {
+    const count = rows.filter((row) => checked.includes(row.value)).length;
+    return count === 0 ? "unchecked" : count === rows.length ? "checked" : "mixed";
+}
+
+/** `checked` after a click on the checkbox for all `rows`: without them if all were checked, else with all of them. */
+export function toggleAllChecked(rows: readonly Pick<ContextChoice, "value">[], checked: readonly string[]): string[] {
+    const values = rows.map((row) => row.value);
+    if (allCheckedState(rows, checked) === "checked") {
+        return checked.filter((value) => !values.includes(value));
+    }
+    return [...new Set([...checked, ...values])];
+}
+
+/** `checked` with `value` added, or removed if it was there. */
+export function toggleChecked(checked: readonly string[], value: string): string[] {
+    return checked.includes(value) ? checked.filter((v) => v !== value) : [...checked, value];
+}
+
+/** The badge of the checklist, with the number of checked values. */
+export function selectedBadge(checked: readonly string[]): string {
+    return `${new Set(checked).size} Selected`;
+}
+
 /** Parses a comma-separated list of context IDs or names. */
-export function parseContextList(text: string): string[] {
+function parseContextList(text: string): string[] {
     return [
         ...new Set(
             text
@@ -115,6 +155,16 @@ export function parseContextList(text: string): string[] {
                 .filter((entry) => entry.length > 0),
         ),
     ];
+}
+
+/** `tags` with the contexts of the comma-separated `text` added at the end, except those already there. */
+export function addContextTags(tags: readonly string[], text: string): string[] {
+    return [...new Set([...tags, ...parseContextList(text)])];
+}
+
+/** `tags` without the one at `index`. */
+export function removeContextTag(tags: readonly string[], index: number): string[] {
+    return tags.filter((_, i) => i !== index);
 }
 
 /** "all contexts", the listed contexts, or "contexts matching <query>". */

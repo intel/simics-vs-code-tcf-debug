@@ -1,12 +1,18 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+    addContextTags,
+    allCheckedState,
     caseSensitiveNaturalCompare,
     contextChoices,
     describeContextScope,
-    parseContextList,
+    filterChoices,
     pickedValues,
+    removeContextTag,
     scopeMenuItems,
+    selectedBadge,
+    toggleAllChecked,
+    toggleChecked,
 } from "@/contextChoices";
 
 const CONTEXTS = [
@@ -27,7 +33,7 @@ test("contextChoices checks entries by ID or name and keeps unknown ones", () =>
             picked: true,
         },
         { label: "board.cpu0", description: "core-0", value: "core-0", picked: false },
-        { label: "gone", description: "Not available in this session", value: "gone", picked: true },
+        { label: "gone", description: "Not found on the agent", value: "gone", picked: true },
     ]);
     assert.deepEqual(pickedValues(choices.filter((c) => c.picked)), ["board.cpu1", "gone"]);
 });
@@ -87,11 +93,58 @@ test("contextChoices matches IDs before names", () => {
     );
 });
 
-test("parseContextList and describeContextScope", () => {
-    assert.deepEqual(parseContextList(" cpu0, ,cpu1,cpu0 "), ["cpu0", "cpu1"]);
+test("describeContextScope", () => {
     assert.equal(describeContextScope({}), "all contexts");
     assert.equal(describeContextScope({ contexts: ["cpu0", "cpu1"] }), "cpu0, cpu1");
     assert.equal(describeContextScope({ contextQuery: "**/HasState=true" }), "contexts matching **/HasState=true");
+});
+
+// Typed or pasted text adds one tag per comma-separated entry, after the
+// others, and an entry that is already a tag is not added again.
+test("addContextTags adds typed text without duplicates", () => {
+    assert.deepEqual(addContextTags([], " cpu0 "), ["cpu0"]);
+    assert.deepEqual(addContextTags([], " cpu0, ,cpu1,cpu0 "), ["cpu0", "cpu1"]);
+    assert.deepEqual(addContextTags(["cpu0"], "cpu1, cpu0,cpu2"), ["cpu0", "cpu1", "cpu2"]);
+    assert.deepEqual(addContextTags(["cpu0"], "cpu0"), ["cpu0"]);
+    assert.deepEqual(addContextTags(["cpu0"], " , "), ["cpu0"]);
+});
+
+// The filter matches the name, the ID and the status, ignoring case and the
+// spaces around it.
+test("filterChoices matches label, description and detail", () => {
+    const choices = contextChoices(CONTEXTS, ["gone"], "core-1");
+    const labels = (filter: string) => filterChoices(choices, filter).map((c) => c.label);
+    assert.deepEqual(labels(""), ["board.cpu1", "board.cpu0", "gone"]);
+    assert.deepEqual(labels(" CPU0 "), ["board.cpu0"]);
+    assert.deepEqual(labels("core-1"), ["board.cpu1"]);
+    assert.deepEqual(labels("not found"), ["gone"]);
+    assert.deepEqual(labels("nothing"), []);
+});
+
+// The checkbox for all rows only looks at the rows shown, so it checks or
+// unchecks the filtered rows and keeps the others.
+test("allCheckedState and toggleAllChecked work on the rows shown", () => {
+    const rows = [{ value: "cpu0" }, { value: "cpu1" }];
+    assert.equal(allCheckedState(rows, []), "unchecked");
+    assert.equal(allCheckedState(rows, ["cpu1", "other"]), "mixed");
+    assert.equal(allCheckedState(rows, ["cpu0", "cpu1"]), "checked");
+    assert.equal(allCheckedState([], ["cpu0"]), "unchecked");
+    assert.deepEqual(toggleAllChecked(rows, ["other", "cpu1"]), ["other", "cpu1", "cpu0"]);
+    assert.deepEqual(toggleAllChecked(rows, ["cpu0", "other", "cpu1"]), ["other"]);
+    assert.deepEqual(toggleAllChecked([], ["other"]), ["other"]);
+});
+
+test("toggleChecked and selectedBadge", () => {
+    assert.deepEqual(toggleChecked(["cpu0"], "cpu1"), ["cpu0", "cpu1"]);
+    assert.deepEqual(toggleChecked(["cpu0", "cpu1"], "cpu0"), ["cpu1"]);
+    assert.equal(selectedBadge([]), "0 Selected");
+    assert.equal(selectedBadge(["cpu0", "cpu1", "cpu0"]), "2 Selected");
+});
+
+test("removeContextTag removes the tag at an index", () => {
+    assert.deepEqual(removeContextTag(["cpu0", "cpu1", "cpu2"], 1), ["cpu0", "cpu2"]);
+    assert.deepEqual(removeContextTag(["cpu0"], 0), []);
+    assert.deepEqual(removeContextTag(["cpu0"], 1), ["cpu0"]);
 });
 
 // The menu starts on the item for the current scope. Another scope than all

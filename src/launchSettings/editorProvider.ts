@@ -14,19 +14,10 @@ import {
     setValue,
 } from "./launchJson";
 import { isContextSession } from "@/contextSessionManager";
-import { TargetContext } from "@/contextChoices";
-import { listSymbolContexts, pickContexts } from "@/contextPicker";
-import { StateMessage, WebviewMessage } from "./protocol";
-import {
-    Field,
-    agentAddress,
-    fieldPath,
-    launchFields,
-    launchTemplate,
-    readContextScope,
-    valueAtPath,
-    withContextScope,
-} from "./schema";
+import { listSymbolContexts } from "@/contextPicker";
+import type { TargetContext } from "@/contextChoices";
+import { Reply, ReplyMessage, RequestMessage, StateMessage, WebviewMessage } from "./protocol";
+import { Field, agentAddress, fieldPath, launchFields, launchTemplate, valueAtPath } from "./schema";
 
 /** Must match "customEditors" in package.json. */
 export const LAUNCH_SETTINGS_VIEW_TYPE = "simics-target-debug.launchSettings";
@@ -128,6 +119,65 @@ class LaunchSettingsEditorProvider implements vscode.CustomTextEditorProvider {
         private readonly template: Record<string, unknown>,
     ) {}
 
+    /**
+     * Returns the agent of the configuration at `index` named `name`, and the
+     * session to it if one runs. Returns undefined if launch.json no longer
+     * has the configuration.
+     */
+    private agentSession(
+        document: vscode.TextDocument,
+        index: number,
+        name: string,
+    ): { agent: string; session?: vscode.DebugSession } | undefined {
+        const config = readConfigurations(document.getText()).configurations?.find(
+            (c) => c.index === index && c.name === name,
+        );
+        if (!config) {
+            return undefined;
+        }
+        const agent = agentAddress(config.values);
+        return { agent, session: agentSessionTo(agent) };
+    }
+
+    /** Returns the reply to a request of the form, with the error if answering it fails. */
+    private async answer(document: vscode.TextDocument, message: RequestMessage): Promise<ReplyMessage> {
+        let reply: Reply<unknown>;
+        try {
+            reply = await this.replyTo(document, message);
+        } catch (err) {
+            reply = { error: err instanceof Error ? err.message : String(err) };
+        }
+        return { type: message.type, requestId: message.requestId, ...reply } as ReplyMessage;
+    }
+
+    private async replyTo(document: vscode.TextDocument, message: RequestMessage): Promise<Reply<unknown>> {
+        const found = this.agentSession(document, message.index, message.name);
+        switch (message.type) {
+            case "listContexts":
+                return this.listContexts(found, message.idsOnly);
+        }
+    }
+
+    /** Returns the contexts of the configuration's agent, or why they cannot be listed. */
+    private async listContexts(
+        found: { agent: string; session?: vscode.DebugSession } | undefined,
+        idsOnly: boolean,
+    ): Promise<Reply<TargetContext[]>> {
+        if (!found) {
+            return { error: "launch.json changed while you edited it, please try again." };
+        }
+        if (!found.session) {
+            return { error: `Start a Simics Target Debug session to ${found.agent} to pick from its contexts.` };
+        }
+        try {
+            return { value: await listSymbolContexts(found.session) };
+        } catch (err) {
+            return {
+                error: `Could not list TCF contexts, type their ${idsOnly ? "IDs" : "IDs or names"}: ${err instanceof Error ? err.message : String(err)}`,
+            };
+        }
+    }
+
     resolveCustomTextEditor(document: vscode.TextDocument, panel: vscode.WebviewPanel): void {
         const webview = panel.webview;
         setWebviewHtml(webview, this.extensionUri, "launchSettings.js", "TCF Launch Configurations");
@@ -168,6 +218,11 @@ class LaunchSettingsEditorProvider implements vscode.CustomTextEditorProvider {
                 }
             }),
             webview.onDidReceiveMessage((message: WebviewMessage) => {
+                // Not queued, so that the reply does not wait for edits to be saved.
+                if (message.type === "listContexts") {
+                    void this.answer(document, message).then((reply) => webview.postMessage(reply));
+                    return;
+                }
                 queue = queue
                     .then(() =>
                         this.handle(
@@ -230,9 +285,6 @@ class LaunchSettingsEditorProvider implements vscode.CustomTextEditorProvider {
                 }
                 return;
             }
-            case "pickContexts":
-                await pickItemContexts(document, message.index, message.name, message.path);
-                return;
             case "start": {
                 const text = checkedText(document, message.index, message.name);
                 const config = readConfigurations(text).configurations?.find((c) => c.index === message.index);
@@ -308,67 +360,9 @@ class LaunchSettingsEditorProvider implements vscode.CustomTextEditorProvider {
     }
 }
 
-/**
- * Lets the user pick the contexts of the list item at `path`, such as a
- * symbol file, from those of a running session to the configuration's agent.
- */
-async function pickItemContexts(
-    document: vscode.TextDocument,
-    index: number,
-    name: string,
-    itemPath: (string | number)[],
-): Promise<void> {
-    const read = (text: string) => {
-        const config = readConfigurations(text).configurations?.find((c) => c.index === index);
-        const value = valueAtPath(config?.values, itemPath);
-        const item =
-            typeof value === "object" && value !== null && !Array.isArray(value)
-                ? (value as Record<string, unknown>)
-                : undefined;
-        return { config, item };
-    };
-    const { config, item } = read(checkedText(document, index, name));
-    if (!config || !item) {
-        return;
-    }
-    const agent = agentAddress(config.values);
-    const session = [...tcfSessions].find((s) => agentAddress(s.configuration) === agent);
-    if (!session) {
-        void vscode.window.showInformationMessage(
-            `Start a Simics Target Debug session to ${agent} to pick from its contexts.`,
-        );
-        return;
-    }
-    let contexts: TargetContext[] = [];
-    try {
-        contexts = await listSymbolContexts(session);
-    } catch (err) {
-        void vscode.window.showWarningMessage(
-            `Could not list TCF contexts, type their IDs or names: ${err instanceof Error ? err.message : String(err)}`,
-        );
-    }
-    // A symbol file has a path, a path map rule a source; path map rules take context IDs only.
-    const label = typeof item.path === "string" ? item.path : item.source;
-    const scope = await pickContexts({
-        title: typeof label === "string" && label ? `Contexts for ${label}` : "Contexts",
-        contexts,
-        scope: readContextScope(item),
-        placeholder: "Check the contexts",
-        allowTyped: true,
-        idsOnly: itemPath[0] === "pathMap",
-    });
-    if (scope === undefined) {
-        return;
-    }
-    const text = checkedText(document, index, name);
-    const current = read(text).item;
-    if (!current) {
-        throw new Error("launch.json changed while you edited it, please try again.");
-    }
-    await applyAndSave(
-        document,
-        setValue(text, index, itemPath, withContextScope(current, scope), detectFormatting(text)),
-    );
+/** Returns the session to `agent`, if one runs. */
+function agentSessionTo(agent: string): vscode.DebugSession | undefined {
+    return [...tcfSessions].find((s) => agentAddress(s.configuration) === agent);
 }
 
 /** Loads `script`, a bundle in out/webview, with the form's stylesheet. */

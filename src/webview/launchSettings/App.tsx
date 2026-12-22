@@ -2,16 +2,9 @@ import * as React from "react";
 import type { LaunchConfiguration } from "@/launchSettings/launchJson";
 import type { StateMessage } from "@/launchSettings/protocol";
 import { agentAddress, type Field, fieldPath, valueAtPath } from "@/launchSettings/schema";
-import {
-    applyFocusLater,
-    Control,
-    type Editor,
-    IconButton,
-    Setting,
-    TextInput,
-    Unsupported,
-} from "./components/controls";
-import { loadState, onMessage, post, saveState } from "./vscode";
+import { Control, type Editor, IconButton, Setting, TextInput, Unsupported } from "./components/controls";
+import { applyFocusLater } from "./focus";
+import { loadState, onMessage, post, request, saveState } from "./vscode";
 
 /*
  * The launch configurations form: configuration names on the left, the attributes
@@ -285,15 +278,19 @@ function Details(props: {
 }) {
     const { config, state } = props;
     const target = { index: config.index, name: config.name };
+    const address = agentAddress(config.values);
     const missing = new Set(state.missingPaths);
+    const [openPanel, setOpenPanel] = React.useState<string>();
     const edit: Editor = {
         set: (path, value) => post({ type: "set", ...target, path, value }),
         remove: (path) => post({ type: "remove", ...target, path }),
         browse: (path, pick) => post({ type: "browse", ...target, path, pick }),
         isMissing: (path) => missing.has(`${config.index}:${path.join("/")}`),
         openText: () => post({ type: "openText" }),
-        pickContexts: (path) => post({ type: "pickContexts", ...target, path }),
-        canPickContexts: state.busyAgents.includes(agentAddress(config.values)),
+        listContexts: (idsOnly) => request({ type: "listContexts", ...target, idsOnly }),
+        agent: address,
+        openPanel,
+        setOpenPanel,
     };
     const sameName = (nameCounts(props.configs).get(config.name) ?? 0) > 1;
     const known = new Set(state.fields.map((f) => fieldPath(f)[0]));

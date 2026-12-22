@@ -41,9 +41,58 @@ A context query is evaluated by the agent. Some examples:
 | `/server/**/HasState=true` | Such contexts below the top-level context named `server`.                   |
 | `ID=cpu0`                  | The context with the ID `cpu0`.                                             |
 | `ID=cpu0,HasState=true`    | The context with the ID `cpu0`, if it can run and be stopped.               |
+| `ID="board.cpu[0]"`        | The context with the ID `board.cpu[0]`.                                     |
+
+To select a few given contexts, use **Listed contexts** instead of a query.
+
+The parts of a query, separated by `/`, are a path down the context tree.
+The wildcards stand for levels of that path: `*` for exactly one level,
+`**` for zero or more levels. So `board/*/HasState=true` selects the
+contexts that can run two levels below `board`, and
+`board/**/HasState=true` selects them at any level below it. A query that
+starts with `/` starts at the top level; without it, the path can start at
+any level. That is why `*` and `**` alone both select all contexts.
+
+Names and values with other characters than letters, digits and `_`, such
+as `.` and `[`, must be in double quotes. Inside them, write `"` as `\"` and
+`\` as `\\`. Values are compared exactly, they have no wildcards.
+`HasState` is `true` or `false`; the agent takes any other value, such as
+`True`, as `false`.
 
 The syntax is described with the Context Query service in the
 [TCF documentation](https://download.eclipse.org/tools/tcf/tcf-docs/).
+
+The context picker checks a query as you type it. When you stop typing for
+five seconds, or press Enter, the problems show. The context picker shows
+the first problem at the top of its list. A query with problems is not
+saved.
+
+While a session to the agent runs, the agent checks the query too, shortly
+after you stop typing. A query the agent refuses is shown like the other
+problems. In the context picker, the first item tells how many contexts
+the query selects.
+
+For a symbol file, it also tells which of the selected contexts get it.
+The agent adds a symbol file only to contexts that have their own memory,
+such as processors and the processes of OS awareness. Other contexts, such
+as threads, use the symbol files of the context whose memory they use, so
+select that context instead. The context picker's summary also names the
+context whose files the others use.
+
+The context picker also suggests what to type next: `*` and `**`, the
+attributes the agent compares, such as `HasState=` and `ID=`, the names of
+the contexts the part can match, and values such as `true` and `false` for
+`HasState` and context IDs for `ID`. Names and IDs that need double quotes
+get them. For symbol files and path map rules, only the contexts that
+**Pick Contexts...** lists and the contexts above them are suggested.
+Elsewhere, contexts without state inside a context that can run, such as a
+processor's register groups, are not suggested. Contexts come from a
+running session to the agent. Without one, only the wildcards and the
+attributes `ID`, `ParentID`, `ProcessID`, `Name` and `HasState` are
+suggested.
+
+The suggestions are listed below the query. The first item uses the query
+as typed; select a suggestion to put it in the query.
 
 ## The context picker
 

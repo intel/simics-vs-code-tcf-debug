@@ -4,6 +4,22 @@ All notable changes to the Simics Target Debug extension will be documented here
 
 ## [Unreleased]
 
+### Added
+
+- Context queries are checked as you type them. The context picker shows
+  the first problem at the top of its list. A query with problems is not
+  saved.
+- The agent checks a context query too (`ContextQuery.query`), while a
+  session to the agent runs. The context picker tells how many contexts it
+  selects, and for a symbol file which of them get the file and whose
+  symbol files the others use.
+- Context queries get suggestions as you type them: wildcards, the
+  attributes the agent compares (`ContextQuery.getAttrNames`), the names of
+  the contexts a part can match, and values such as context IDs. For symbol
+  files and path map rules, only the contexts of the checklist and their
+  ancestors are suggested. Contexts without state inside a context with
+  state are not suggested.
+
 ### Changed
 
 - The checklist of contexts is sorted by name, with numbers by value:

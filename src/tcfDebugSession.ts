@@ -643,6 +643,39 @@ export class TcfDebugSession extends DebugSession {
             });
             return;
         }
+        if (command === "getContextQueryData") {
+            await this.handle(
+                response,
+                async () => {
+                    const parentQuery =
+                        typeof args === "object" && args !== null && "parentQuery" in args
+                            ? args.parentQuery
+                            : undefined;
+                    const filter =
+                        typeof args === "object" && args !== null && "filter" in args ? args.filter : undefined;
+                    response.body = await this.targetContexts().queryData(
+                        typeof parentQuery === "string" ? parentQuery : "",
+                        filter === "symbolGroups" ? filter : undefined,
+                    );
+                },
+                false,
+            );
+            return;
+        }
+        if (command === "runContextQuery") {
+            await this.handle(
+                response,
+                async () => {
+                    const query = typeof args === "object" && args !== null && "query" in args ? args.query : undefined;
+                    if (typeof query !== "string") {
+                        throw new Error("runContextQuery needs a query");
+                    }
+                    response.body = await this.targetContexts().runQuery(query);
+                },
+                false,
+            );
+            return;
+        }
         if (command === "getMissingSources") {
             response.body = { sources: [...this.missingSources.values()] };
             this.sendResponse(response);

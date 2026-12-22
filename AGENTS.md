@@ -80,10 +80,21 @@ Pre-releases publish without a PR or tag. A dry run previews either kind without
 - `src/symbolFiles.ts` – symbol files from the debug configuration, sent to
   the agent's memory map.
 - `src/settings.ts` – VS Code settings passed to the debug adapter.
-- `src/targetContexts.ts` – lists an agent's contexts for the context
-  pickers, from a `TcfChannel` and the RunControl contexts the client has
-  read (no `vscode` dependency). The debug adapter answers
-  `getSymbolContexts` and `getFunctionBreakpointContexts` with it.
+- `src/contextQuery.ts` – checks and completes typed TCF context queries
+  (no `vscode` dependency). The completions' contexts and attributes come
+  from the `getContextQueryData` request; for symbol files and path map
+  rules (`filter: "symbolGroups"`) the contexts are those of
+  `getSymbolContexts` and their ancestors. The Simics `IDList` and `TreeID`
+  are left out, as they are not documented. IDs and names of software
+  contexts are offered after the others: those whose `CPUGroup` is another
+  context (OS awareness nodes), and the parent of each such tree (a Simics
+  `software` object). The `runContextQuery` request returns what the agent
+  selects with a query.
+- `src/targetContexts.ts` – lists and queries an agent's contexts for the
+  context pickers and query boxes, from a `TcfChannel` and the RunControl
+  contexts the client has read (no `vscode` dependency). The debug adapter
+  answers `getSymbolContexts`, `getFunctionBreakpointContexts`,
+  `getContextQueryData` and `runContextQuery` with it.
 - `src/targetMemory/` – Target Memory panels and commands (extension side).
 - `src/webview/targetMemory/` – Target Memory UI (React), bundled to
   `out/target-memory.{js,css}`.
@@ -129,6 +140,7 @@ and translates DAP requests to TCF commands:
 | Target Memory (custom)        | `Memory.get` / `set` / `getChildren` / `getContext`, `memoryChanged` events, search in the adapter                        |
 | Snapshots view (custom)       | Simics `SimUtils.getSnapshotIDs` / `takeSnapshot` / `restoreSnapshot` / `deleteSnapshot`, `snapshotsChanged` events       |
 | Simics console                | Simics `CommandLine` service over the debug session's connection                                                          |
+| Context pickers (custom)      | RunControl contexts, `ContextQuery.query` / `getAttrNames`                                                                |
 
 Register contexts without a readable value (for example Simics register
 groups) are shown as expandable groups. Registers with fields can be expanded

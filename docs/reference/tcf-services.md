@@ -30,7 +30,7 @@ messages between VS Code and the agent.
 | Target Memory                 | `Memory.get` / `set` / `getChildren` / `getContext`, `memoryChanged` events           |
 | symbol files                  | `MemoryMap.set` / `get`                                                               |
 | path mapping                  | `PathMap.set` / `get`                                                                 |
-| context queries               | `ContextQuery.query`                                                                  |
+| context queries               | `ContextQuery.query` / `getAttrNames`                                                 |
 | Simics console                | Simics `CommandLine` service                                                          |
 | Snapshots                     | Simics `SimUtils.getSnapshotIDs` / `takeSnapshot` / `restoreSnapshot` / `deleteSnapshot`, `snapshotsChanged` events |
 

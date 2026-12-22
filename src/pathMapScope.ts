@@ -47,6 +47,8 @@ export async function promptPathMapScope(
         placeholder: "Check the contexts the rule applies to",
         allowTyped: true,
         idsOnly: true,
+        session,
+        queryFilter: "symbolGroups",
     });
     if (scope === undefined) {
         return undefined;

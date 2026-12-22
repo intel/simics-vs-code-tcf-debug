@@ -1,6 +1,7 @@
 import * as React from "react";
 import type { JsonPath, Reply } from "@/launchSettings/protocol";
 import type { TargetContext } from "@/contextChoices";
+import type { ContextQueryData, ContextQueryResult } from "@/contextQuery";
 import {
     type BrowsePick,
     type Field,
@@ -36,6 +37,10 @@ export interface Editor {
     /** The key of the list item whose panel below its "Applies to" row is open. Only one is open at a time. */
     openPanel?: string;
     setOpenPanel(key: string | undefined): void;
+    /** What to complete a context query with, for a part after `parentQuery`. */
+    contextQueryData(parentQuery: string): Promise<ContextQueryData>;
+    /** What the agent selects with a context query, set while a session runs to the configuration's agent. */
+    runContextQuery?(query: string): Promise<ContextQueryResult | undefined>;
 }
 
 /** A toolbar button showing only a codicon, like in VS Code view title bars. */

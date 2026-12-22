@@ -1,4 +1,5 @@
 import * as React from "react";
+import { DEFAULT_QUERY_ATTRIBUTES } from "@/contextQuery";
 import type { LaunchConfiguration } from "@/launchSettings/launchJson";
 import type { StateMessage } from "@/launchSettings/protocol";
 import { agentAddress, type Field, fieldPath, valueAtPath } from "@/launchSettings/schema";
@@ -281,6 +282,7 @@ function Details(props: {
     const address = agentAddress(config.values);
     const missing = new Set(state.missingPaths);
     const [openPanel, setOpenPanel] = React.useState<string>();
+    const running = state.busyAgents.includes(address);
     const edit: Editor = {
         set: (path, value) => post({ type: "set", ...target, path, value }),
         remove: (path) => post({ type: "remove", ...target, path }),
@@ -291,6 +293,16 @@ function Details(props: {
         agent: address,
         openPanel,
         setOpenPanel,
+        contextQueryData: async (parentQuery) => {
+            const reply = await request({ type: "contextQueryData", ...target, parentQuery });
+            return "value" in reply ? reply.value : { attributes: DEFAULT_QUERY_ATTRIBUTES, contexts: [] };
+        },
+        runContextQuery: running
+            ? async (query) => {
+                  const reply = await request({ type: "runContextQuery", ...target, query });
+                  return "value" in reply ? reply.value : undefined;
+              }
+            : undefined,
     };
     const sameName = (nameCounts(props.configs).get(config.name) ?? 0) > 1;
     const known = new Set(state.fields.map((f) => fieldPath(f)[0]));

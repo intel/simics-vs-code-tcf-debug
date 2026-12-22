@@ -14,7 +14,7 @@ import {
     setValue,
 } from "./launchJson";
 import { isContextSession } from "@/contextSessionManager";
-import { listSymbolContexts } from "@/contextPicker";
+import { contextQueryData, listSymbolContexts, runContextQuery } from "@/contextPicker";
 import type { TargetContext } from "@/contextChoices";
 import { Reply, ReplyMessage, RequestMessage, StateMessage, WebviewMessage } from "./protocol";
 import { Field, agentAddress, fieldPath, launchFields, launchTemplate, valueAtPath } from "./schema";
@@ -155,6 +155,10 @@ class LaunchSettingsEditorProvider implements vscode.CustomTextEditorProvider {
         switch (message.type) {
             case "listContexts":
                 return this.listContexts(found, message.idsOnly);
+            case "contextQueryData":
+                return { value: await contextQueryData(found?.session, message.parentQuery, "symbolGroups") };
+            case "runContextQuery":
+                return { value: await runContextQuery(found?.session, message.query) };
         }
     }
 
@@ -218,8 +222,12 @@ class LaunchSettingsEditorProvider implements vscode.CustomTextEditorProvider {
                 }
             }),
             webview.onDidReceiveMessage((message: WebviewMessage) => {
-                // Not queued, so that the reply does not wait for edits to be saved.
-                if (message.type === "listContexts") {
+                // Not queued, so that completions do not wait for edits to be saved.
+                if (
+                    message.type === "listContexts" ||
+                    message.type === "contextQueryData" ||
+                    message.type === "runContextQuery"
+                ) {
                     void this.answer(document, message).then((reply) => webview.postMessage(reply));
                     return;
                 }

@@ -5,12 +5,14 @@ import { type ItemGrid, readContextScope, withContextScope } from "@/launchSetti
 import { applyFocusLater, focusKey, focusLater } from "../focus";
 import type { Editor } from "./controls";
 import { ContextChecklist } from "./contextChecklist";
+import { ContextQueryInput } from "./contextQueryInput";
 
 /*
  * The "Applies to" row of a symbol file or path map rule: the contexts as
  * tags with the Pick button, which opens a checklist panel below the row, or
- * a context query. Each change writes the whole item, so that the attributes
- * of the other choice are removed at the same time.
+ * a context query with what it selects in a panel below the row. Each change
+ * writes the whole item, so that the attributes of the other choice are
+ * removed at the same time.
  */
 
 type Mode = "tags" | "query";
@@ -78,14 +80,25 @@ export function AppliesTo({
     const boxColumns = { gridColumn: `1 / ${grid.scopeEnd}` };
     if (mode === "query") {
         return (
-            <div className="cell applies-to" style={boxColumns}>
-                {head}
-                <QueryText
-                    value={"contextQuery" in scope ? scope.contextQuery : ""}
-                    path={[...path, "contextQuery"]}
-                    write={(text) => write(text.trim() ? { contextQuery: text.trim() } : { contexts: [] })}
-                />
-            </div>
+            <ContextQueryInput
+                value={"contextQuery" in scope ? scope.contextQuery : undefined}
+                path={[...path, "contextQuery"]}
+                write={(text) => write(text.trim() ? { contextQuery: text.trim() } : { contexts: [] })}
+                address={edit.agent}
+                data={edit.contextQueryData}
+                run={edit.runContextQuery}
+                symbolFile={symbolFile}
+                suggestWhenEmpty={chosen === "query"}
+                layout={(box, below) => (
+                    <>
+                        <div className="cell applies-to" style={boxColumns}>
+                            {head}
+                            {box}
+                        </div>
+                        {below && <div className="item-panel">{below}</div>}
+                    </>
+                )}
+            />
         );
     }
     const tags = "contexts" in scope ? scope.contexts : [];
@@ -130,39 +143,6 @@ export function AppliesTo({
                 />
             )}
         </>
-    );
-}
-
-/** The text box of a context query, written when it loses focus or Enter is pressed. */
-function QueryText({ value, path, write }: { value: string; path: JsonPath; write(text: string): void }) {
-    const [text, setText] = React.useState(value);
-    /** The text written last, so leaving the box after Enter does not write it again. */
-    const written = React.useRef<string>(undefined);
-    React.useEffect(() => {
-        written.current = undefined;
-        setText(value);
-    }, [value]);
-    const save = () => {
-        if (text.trim() !== value && text !== written.current) {
-            written.current = text;
-            write(text);
-        }
-    };
-    return (
-        <input
-            type="text"
-            value={text}
-            spellCheck={false}
-            aria-label="Matching query"
-            data-focus={focusKey(path)}
-            onChange={(e) => setText(e.target.value)}
-            onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.nativeEvent.isComposing) {
-                    save();
-                }
-            }}
-            onBlur={save}
-        />
     );
 }
 

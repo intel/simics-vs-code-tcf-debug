@@ -161,6 +161,11 @@ export function describeContextQueryResult(result: ContextQueryResult, symbolFil
     return `${selects}; the symbol file is added to ${which}, ${use} the symbol files of ${filesOf}`;
 }
 
+/** True if `result` is worth a warning: the query selects nothing, or no context gets the symbol file. */
+export function contextQueryResultIsEmpty(result: ContextQueryResult, symbolFile = false): boolean {
+    return result.matches.length === 0 || (symbolFile && result.matches.every((m) => m.ownMemoryMap === false));
+}
+
 /** What the agent made of a query, while it is the typed one. */
 export interface AgentAnswer {
     /** The query, trimmed. */
@@ -181,6 +186,34 @@ export function contextQueryProblems(text: string, agent: AgentAnswer | undefine
     }
     const start = text.length - text.trimStart().length;
     return [{ start, end: start + query.length, message: describeContextQueryResult(agent.result) }];
+}
+
+/** What the list below a query shows of what it selects. */
+export interface ContextQueryListing {
+    /** The selected contexts; for a symbol file, only those that get it. */
+    count: number;
+    /** The first of the counted contexts that are not inner ones. */
+    listed: ContextQueryMatch[];
+    /** How many more are not listed. */
+    more: number;
+    /** Tells how many inner contexts are counted but not listed, if any. */
+    inner?: string;
+}
+
+/** Returns what the list below a query shows of `result`, at most `max` contexts. */
+export function contextQueryListing(result: ContextQueryResult, symbolFile: boolean, max: number): ContextQueryListing {
+    const counted = symbolFile ? result.matches.filter((m) => m.ownMemoryMap !== false) : result.matches;
+    const outer = counted.filter((m) => !m.inner);
+    const n = counted.length - outer.length;
+    const contexts = `${n} context${n === 1 ? "" : "s"} without state`;
+    return {
+        count: counted.length,
+        listed: outer.slice(0, max),
+        more: Math.max(0, outer.length - max),
+        ...(n > 0 && {
+            inner: outer.length > 0 ? `and ${contexts} inside them` : `${contexts} inside contexts with state`,
+        }),
+    };
 }
 
 /** Returns `text` with `completion` in it, and the offset after it. */
@@ -214,6 +247,8 @@ export interface ContextQueryCompletion {
     /** Replaces the text from the start to the end of the completion point. */
     text: string;
     detail?: string;
+    /** True if more is to be typed right after it, such as the value after "HasState=". */
+    continues?: boolean;
 }
 
 /** The end of the quoted string at `start`: after the closing quote, or the end of `text`. */
@@ -324,6 +359,7 @@ export function contextQueryCompletions(
         label: `${a}=`,
         text: `${quoteQueryText(a)}=`,
         detail: "Attribute",
+        continues: true,
     }));
     const isSoftware = new Set<ContextQueryCompletion>();
     const ids = (contexts: QueryContext[]) =>

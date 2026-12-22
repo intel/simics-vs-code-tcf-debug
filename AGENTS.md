@@ -84,15 +84,15 @@ Pre-releases publish without a PR or tag. A dry run previews either kind without
   menu, the checklist sorted by name, the tags of the launch configurations
   editor (no `vscode` dependency, also used by its webview).
 - `src/contextQuery.ts` – checks and completes typed TCF context queries
-  (no `vscode` dependency). The completions' contexts and attributes come
-  from the `getContextQueryData` request; for symbol files and path map
-  rules (`filter: "symbolGroups"`) the contexts are those of
-  `getSymbolContexts` and their ancestors. The Simics `IDList` and `TreeID`
-  are left out, as they are not documented. IDs and names of software
-  contexts are offered after the others: those whose `CPUGroup` is another
-  context (OS awareness nodes), and the parent of each such tree (a Simics
-  `software` object). The `runContextQuery` request returns what the agent
-  selects with a query.
+  (no `vscode` dependency, also used by the launch configurations editor's
+  webview). The completions' contexts and attributes come from the
+  `getContextQueryData` request; for symbol files and path map rules
+  (`filter: "symbolGroups"`) the contexts are those of `getSymbolContexts`
+  and their ancestors. The Simics `IDList` and `TreeID` are left out, as
+  they are not documented. IDs and names of software contexts are offered
+  after the others: those whose `CPUGroup` is another context (OS awareness
+  nodes), and the parent of each such tree (a Simics `software` object). The
+  `runContextQuery` request returns what the agent selects with a query.
 - `src/targetContexts.ts` – lists and queries an agent's contexts for the
   context pickers and query boxes, from a `TcfChannel` and the RunControl
   contexts the client has read (no `vscode` dependency). The debug adapter
@@ -117,11 +117,13 @@ Pre-releases publish without a PR or tag. A dry run previews either kind without
   (`schema.ts`), the custom editor (`editorProvider.ts`) and the form in its
   webview (`src/webview/launchSettings/`). The "Applies to" row of symbol
   files and path map rules, with the contexts as tags or a context query, is
-  `components/appliesTo.tsx` there. Its "Pick…" button opens the checklist
+  `components/appliesTo.tsx` there, and its query box
+  `components/contextQueryInput.tsx`. Its "Pick…" button opens the checklist
   panel of `components/contextChecklist.tsx`, which gets the contexts with
-  the `listContexts` request. The extension answers it with a reply of the
-  same type (`ReplyMessage` in `protocol.ts`), from a running session to the
-  agent.
+  the `listContexts` request. The extension answers the requests
+  `listContexts`, `contextQueryData` and `runContextQuery` with a reply of
+  the same type (`ReplyMessage` in `protocol.ts`), from a running session
+  to the agent.
 - `src/tcf/channel.ts` – TCF TCP channel: framing, escaping, tokens, events.
 - `src/tcf/json.ts` – JSON parsing that keeps 64-bit integers exact (`bigint`).
 - `src/tcf/traceSilence.ts` – the `tcfTrace.silence` rules.

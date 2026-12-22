@@ -2,12 +2,15 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
     type ContextQueryData,
+    type ContextQueryResult,
     applyCompletion,
     checkContextQuery,
     contextQueryCompletionPoint,
     contextQueryCompletions,
+    contextQueryListing,
     contextQueryMatches,
     contextQueryProblems,
+    contextQueryResultIsEmpty,
     describeContextQueryResult,
     formatContextQueryProblem,
     partContextsQuery,
@@ -441,6 +444,14 @@ test("describeContextQueryResult tells which contexts get a symbol file", () => 
     assert.equal(describeContextQueryResult({ error, matches: [] }, true), `The agent refuses the query: ${error}`);
 });
 
+test("contextQueryResultIsEmpty warns when nothing is selected or gets the symbol file", () => {
+    const result = (ids: string[]): ContextQueryResult => ({ matches: matches(ids) });
+    assert.equal(contextQueryResultIsEmpty(result([])), true);
+    assert.equal(contextQueryResultIsEmpty(result([THREAD])), false);
+    assert.equal(contextQueryResultIsEmpty(result([THREAD]), true), true);
+    assert.equal(contextQueryResultIsEmpty(result([THREAD, CORE]), true), false);
+});
+
 // The agent's refusal counts only for the query it was given, and only when the checks here pass.
 test("contextQueryProblems adds the agent's refusal of the typed query", () => {
     const error = "Invalid context query syntax";
@@ -455,6 +466,25 @@ test("contextQueryProblems adds the agent's refusal of the typed query", () => {
         contextQueryProblems("a/", { ...refused, query: "a/" }).map((p) => p.message),
         checkContextQuery("a/").map((p) => p.message),
     );
+});
+
+test("contextQueryListing lists the contexts that are not inner ones, up to a limit", () => {
+    const inner = (id: string) => ({ id, inner: true });
+    const listing = (ids: string[], extra: ContextQueryResult["matches"] = [], max = 10, symbolFile = false) =>
+        contextQueryListing({ matches: [...matches(ids), ...extra] }, symbolFile, max);
+    assert.deepEqual(listing([CORE, PROCESS, THREAD], [], 2), {
+        count: 3,
+        listed: matches([CORE, PROCESS]),
+        more: 1,
+    });
+    assert.deepEqual(listing([CORE], [inner("a"), inner("b")]).inner, "and 2 contexts without state inside them");
+    assert.deepEqual(listing([], [inner("a")]), {
+        count: 1,
+        listed: [],
+        more: 0,
+        inner: "1 context without state inside contexts with state",
+    });
+    assert.deepEqual(listing([CORE, THREAD], [], 10, true), { count: 1, listed: matches([CORE]), more: 0 });
 });
 
 test("applyCompletion replaces the completed part and puts the cursor after it", () => {

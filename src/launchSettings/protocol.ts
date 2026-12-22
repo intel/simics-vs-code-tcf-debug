@@ -1,4 +1,5 @@
 import type { TargetContext } from "@/contextChoices";
+import type { ContextQueryData, ContextQueryResult } from "@/contextQuery";
 import type { LaunchConfiguration } from "./launchJson";
 import type { Field } from "./schema";
 
@@ -21,6 +22,10 @@ export interface StateMessage {
 export interface ReplyValues {
     /** The contexts of the configuration's agent to check. */
     listContexts: TargetContext[];
+    /** What to complete a context query with. */
+    contextQueryData: ContextQueryData;
+    /** What the agent selects with a query; undefined if the agent cannot be read or cannot tell. */
+    runContextQuery: ContextQueryResult | undefined;
 }
 
 /** The value of a reply, or why there is none. */
@@ -38,7 +43,11 @@ export type JsonPath = (string | number)[];
 /** The requests of the launch form, each answered with a ReplyMessage. */
 export type RequestMessage =
     /** List the contexts of the configuration's agent; `idsOnly` if only IDs can be typed instead. */
-    { type: "listContexts"; index: number; name: string; requestId: number; idsOnly: boolean };
+    | { type: "listContexts"; index: number; name: string; requestId: number; idsOnly: boolean }
+    /** Get what to complete a context query with, from the configuration's agent if it can be read. */
+    | { type: "contextQueryData"; index: number; name: string; requestId: number; parentQuery: string }
+    /** Get what the configuration's agent selects with `query`. */
+    | { type: "runContextQuery"; index: number; name: string; requestId: number; query: string };
 
 /**
  * Sent by the launch form. `index` and `name` say which configuration the

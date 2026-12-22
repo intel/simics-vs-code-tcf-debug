@@ -4,6 +4,8 @@ All notable changes to the Simics Target Debug extension will be documented here
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-22
+
 ### Added
 
 - The Call Stack view shows the run control context hierarchy: each context

@@ -246,12 +246,12 @@ input.invalid {
     border-color: var(--vscode-inputValidation-errorBorder);
 }
 
-/* While the user is still editing a table row, its problems wait until focus leaves the row. */
-.object-list tr:focus-within .problem input[type="text"] {
+/* While the user is still editing a list item, its problems wait until focus leaves the item. */
+.item:focus-within .problem input[type="text"] {
     border-color: var(--vscode-settings-textInputBorder, var(--vscode-input-border, transparent));
 }
 
-.object-list tr:focus-within .problem-text {
+.item:focus-within .problem-text {
     display: none;
 }
 
@@ -336,48 +336,103 @@ button:disabled {
     cursor: default;
 }
 
-.object-list table {
-    width: 100%;
-    max-width: 760px;
-    margin-bottom: 6px;
-    border-collapse: collapse;
+.object-list {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
 }
 
-.object-list th {
-    padding: 2px 6px 4px 0;
+/* Only as wide as its icon, so the + starts at the left edge of the items. */
+.object-list > button.add {
+    align-self: flex-start;
+}
+
+/* One list item: a single grid for all its rows, with the columns from itemGrid in schema.ts. */
+.item {
+    display: grid;
+    gap: 12px 8px;
+    align-items: start;
+}
+
+/* A line between list items, so it shows which rows belong together. */
+.item + .item {
+    padding-top: 12px;
+    border-top: 1px solid var(--vscode-panel-border, var(--vscode-widget-border, transparent));
+}
+
+/* A grid cell of a list item: a label line, then a control. */
+.cell {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+}
+
+.cell.center {
+    align-items: center;
+}
+
+.head {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    height: 18px;
+    line-height: 18px;
     color: var(--vscode-descriptionForeground);
-    font-weight: normal;
-    text-align: left;
+    white-space: nowrap;
 }
 
-.object-list td {
-    padding: 2px 6px 2px 0;
-    vertical-align: top;
+/* Text boxes and buttons are 28 px high: 18 px of text, 4 px padding, 1 px border. */
+.item input[type="text"],
+.item select,
+.item button {
+    box-sizing: border-box;
+    height: 28px;
+    line-height: 18px;
 }
 
-.object-list td:last-child,
-.object-list th:last-child {
-    width: 1%;
+.item button.icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    padding: 0;
+    border-radius: 5px;
 }
 
-/* The first property is usually a path, give it the most room. */
-.object-list td:first-child,
-.object-list th:first-child {
-    width: 45%;
+.item .check {
+    display: flex;
+    align-items: center;
+    height: 28px;
+}
+
+.item input[type="checkbox"] {
+    margin: 0;
 }
 
 .object-list .input,
-.object-list input[type="text"] {
+.object-list input[type="text"],
+.object-list select {
     max-width: none;
 }
 
-.context-scope {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
+.context-scope select {
+    flex: 1;
+    min-width: 0;
 }
 
-.context-scope select {
+/* The contexts choice, then the text box of the contexts or query. */
+.scope-controls {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+}
+
+.scope-controls > .context-scope {
+    flex: 0 0 180px;
+}
+
+.scope-controls > .context-scope-text {
     flex: 1;
     min-width: 0;
 }

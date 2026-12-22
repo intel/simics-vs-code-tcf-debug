@@ -4,6 +4,11 @@ All notable changes to the Simics Target Debug extension will be documented here
 
 ## [Unreleased]
 
+### Changed
+
+- The checklist of contexts is sorted by name, with numbers by value:
+  `cpu2` comes before `cpu10`.
+
 ## [0.8.0] - 2026-12-22
 
 ### Added

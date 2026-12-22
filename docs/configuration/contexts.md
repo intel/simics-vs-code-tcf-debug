@@ -66,6 +66,8 @@ The checklist and the query have a Back button to the first step.
 
 In the checklist:
 
+- The contexts are sorted by name, after the context selected in the Call
+  Stack view.
 - Accepting with nothing checked selects all contexts.
 - Checked contexts that are not in the current session stay listed, so they
   are not dropped by accident.

@@ -1,6 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { contextChoices, describeContextScope, parseContextList, pickedValues, scopeMenuItems } from "@/contextChoices";
+import {
+    caseSensitiveNaturalCompare,
+    contextChoices,
+    describeContextScope,
+    parseContextList,
+    pickedValues,
+    scopeMenuItems,
+} from "@/contextChoices";
 
 const CONTEXTS = [
     { id: "core-0", name: "board.cpu0" },
@@ -23,6 +30,48 @@ test("contextChoices checks entries by ID or name and keeps unknown ones", () =>
         { label: "gone", description: "Not available in this session", value: "gone", picked: true },
     ]);
     assert.deepEqual(pickedValues(choices.filter((c) => c.picked)), ["board.cpu1", "gone"]);
+});
+
+// The session's contexts are sorted by name, numbers by value and upper case
+// first, after the selected call-stack context. Entries the session does not
+// have come last.
+test("contextChoices sorts the contexts by name", () => {
+    const contexts = [
+        { id: "c", name: "board.cpu10" },
+        { id: "b", name: "board.cpu2" },
+        { id: "z", name: "Alpha" },
+        { id: "a", name: "board.cpu2" },
+        { id: "s", name: "zeta" },
+        { id: "x", name: "Xorg" },
+    ];
+    assert.deepEqual(
+        contextChoices(contexts, ["gone"], "s").map((c) => c.value),
+        ["s", "z", "x", "a", "b", "c", "gone"],
+    );
+});
+
+// "ctx" is a run of its own in "ctx4" and part of the run "ctx!", so "ctx4"
+// and "ctx103" come before "ctx!".
+test("caseSensitiveNaturalCompare compares runs of digits by value and the rest by code unit", () => {
+    const sorted = ["ctx103", "B", "ctx4", "a", "ctx", "ctx!", "cpu1.x", "cpu1", "cpu10", "A", "Xorg", "sh", "bash"];
+    assert.deepEqual(sorted.sort(caseSensitiveNaturalCompare), [
+        "A",
+        "B",
+        "Xorg",
+        "a",
+        "bash",
+        "cpu1",
+        "cpu1.x",
+        "cpu10",
+        "ctx",
+        "ctx4",
+        "ctx103",
+        "ctx!",
+        "sh",
+    ]);
+    assert.equal(caseSensitiveNaturalCompare("ctx4", "ctx4"), 0);
+    assert.ok(caseSensitiveNaturalCompare("cpu99999999999999999998", "cpu99999999999999999999") < 0);
+    assert.ok(caseSensitiveNaturalCompare("cpu7", "cpu007") < 0);
 });
 
 // An ID wins over a context whose name is the same text.

@@ -24,11 +24,35 @@ export interface ContextChoice {
     picked: boolean;
 }
 
+const byCodeUnit = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
+/** Compares runs of digits by their number (`cpu2` before `cpu10`) and the rest by code unit (`B`, `Xorg`, `a`, `bash`). */
+export function caseSensitiveNaturalCompare(a: string, b: string): number {
+    const runsA = a.match(/\d+|\D+/g) ?? [];
+    const runsB = b.match(/\d+|\D+/g) ?? [];
+    for (let i = 0; i < Math.min(runsA.length, runsB.length); i++) {
+        const [runA, runB] = [runsA[i], runsB[i]];
+        let order: number;
+        if (/^\d/.test(runA) && /^\d/.test(runB)) {
+            const [numberA, numberB] = [runA.replace(/^0+/, ""), runB.replace(/^0+/, "")];
+            order = numberA.length - numberB.length || byCodeUnit(numberA, numberB);
+        } else {
+            order = byCodeUnit(runA, runB);
+        }
+        if (order !== 0) {
+            return order;
+        }
+    }
+    return a.length - b.length || byCodeUnit(a, b);
+}
+
 /**
  * The items of the context checklist: the selected call-stack context first,
- * then the session's contexts, then checked entries the session does not
- * have, so that editing never drops part of a scope silently. A checked entry
- * matches a context by ID, or else by name, and is kept as it was written.
+ * then the session's contexts sorted by name with caseSensitiveNaturalCompare
+ * (`cpu2` before `cpu10`, `Xorg` before `bash`), then
+ * checked entries the session does not have, so that editing never drops
+ * part of a scope silently. A checked entry matches a context by ID, or else
+ * by name, and is kept as it was written.
  */
 export function contextChoices(
     contexts: readonly TargetContext[],
@@ -45,7 +69,10 @@ export function contextChoices(
         return entry;
     };
     const selected = contexts.find((context) => context.id === selectedId);
-    const ordered = selected ? [selected, ...contexts.filter((context) => context !== selected)] : contexts;
+    const sorted = contexts
+        .filter((context) => context !== selected)
+        .sort((a, b) => caseSensitiveNaturalCompare(a.name, b.name) || caseSensitiveNaturalCompare(a.id, b.id));
+    const ordered = selected ? [selected, ...sorted] : sorted;
     const choices: ContextChoice[] = ordered.map((context) => {
         const entry = entryFor(context);
         const choice: ContextChoice = {

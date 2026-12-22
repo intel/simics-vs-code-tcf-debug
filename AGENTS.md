@@ -80,6 +80,10 @@ Pre-releases publish without a PR or tag. A dry run previews either kind without
 - `src/symbolFiles.ts` – symbol files from the debug configuration, sent to
   the agent's memory map.
 - `src/settings.ts` – VS Code settings passed to the debug adapter.
+- `src/targetContexts.ts` – lists an agent's contexts for the context
+  pickers, from a `TcfChannel` and the RunControl contexts the client has
+  read (no `vscode` dependency). The debug adapter answers
+  `getSymbolContexts` and `getFunctionBreakpointContexts` with it.
 - `src/targetMemory/` – Target Memory panels and commands (extension side).
 - `src/webview/targetMemory/` – Target Memory UI (React), bundled to
   `out/target-memory.{js,css}`.

@@ -16,10 +16,17 @@ import {
 import { isContextSession } from "@/contextSessionManager";
 import { contextQueryData, listSymbolContexts, runContextQuery } from "@/contextPicker";
 import type { TargetContext } from "@/contextChoices";
-import { AgentConnections, AgentEndpoint, agentEndpoint } from "./agentConnection";
+import { AgentConnections, AgentEndpoint, ContextReader, agentEndpoint, connectionReader } from "./agentConnection";
 import { Reply, ReplyMessage, RequestMessage, StateMessage, WebviewMessage } from "./protocol";
 import { Field, agentAddress, fieldPath, launchFields, launchTemplate, valueAtPath } from "./schema";
-import { AgentConnectionState, TARGET_ACCESS_KEY, allowedAgents, withTargetAccess } from "./targetAccess";
+import {
+    AgentConnectionState,
+    TARGET_ACCESS_KEY,
+    allowedAgents,
+    contextSource,
+    readableAgents,
+    withTargetAccess,
+} from "./targetAccess";
 
 /** Must match "customEditors" in package.json. */
 export const LAUNCH_SETTINGS_VIEW_TYPE = "simics-target-debug.launchSettings";
@@ -32,10 +39,14 @@ const tcfSessions = new Set<vscode.DebugSession>();
 const startingAgents: string[] = [];
 const debuggingChanged = new vscode.EventEmitter<void>();
 
+/** Agents with a running session, see agentAddress. */
+function sessionAgents(): string[] {
+    return [...tcfSessions].map((s) => agentAddress(s.configuration));
+}
+
 /** Agents with a running or starting session, see agentAddress. */
 function busyAgents(): string[] {
-    const running = [...tcfSessions].map((s) => agentAddress(s.configuration));
-    return [...new Set([...running, ...startingAgents])];
+    return [...new Set([...sessionAgents(), ...startingAgents])];
 }
 
 export function registerLaunchSettings(context: vscode.ExtensionContext): void {
@@ -175,23 +186,31 @@ class LaunchSettingsEditorProvider implements vscode.CustomTextEditorProvider, v
     }
 
     /**
-     * Returns the agent of the configuration at `index` named `name`, and the
-     * session to it if one runs. Returns undefined if launch.json no longer
-     * has the configuration.
+     * Returns the agent of the configuration at `index` named `name`, and what
+     * reads its contexts if anything may (see contextSource). Returns
+     * undefined if launch.json no longer has the configuration.
      */
-    private agentSession(
+    private contextReader(
         document: vscode.TextDocument,
         index: number,
         name: string,
-    ): { agent: string; session?: vscode.DebugSession } | undefined {
+    ): { agent: string; reader?: ContextReader } | undefined {
         const config = readConfigurations(document.getText()).configurations?.find(
             (c) => c.index === index && c.name === name,
         );
         if (!config) {
             return undefined;
         }
-        const agent = agentAddress(config.values);
-        return { agent, session: agentSessionTo(agent) };
+        const endpoint = agentEndpoint(config.values);
+        const agent = endpoint.address;
+        const source = contextSource(agent, sessionAgents(), this.allowedAgents());
+        const session = source === "session" ? agentSessionTo(agent) : undefined;
+        if (session) {
+            return { agent, reader: sessionReader(session) };
+        }
+        return source === "connection"
+            ? { agent, reader: connectionReader(this.connections.open(endpoint)) }
+            : { agent };
     }
 
     /** Returns the reply to a request of the form, with the error if answering it fails. */
@@ -206,30 +225,35 @@ class LaunchSettingsEditorProvider implements vscode.CustomTextEditorProvider, v
     }
 
     private async replyTo(document: vscode.TextDocument, message: RequestMessage): Promise<Reply<unknown>> {
-        const found = this.agentSession(document, message.index, message.name);
+        const found = this.contextReader(document, message.index, message.name);
         switch (message.type) {
             case "listContexts":
                 return this.listContexts(found, message.idsOnly);
             case "contextQueryData":
-                return { value: await contextQueryData(found?.session, message.parentQuery, "symbolGroups") };
+                return {
+                    value: await (found?.reader?.queryData(message.parentQuery) ??
+                        contextQueryData(undefined, message.parentQuery)),
+                };
             case "runContextQuery":
-                return { value: await runContextQuery(found?.session, message.query) };
+                return { value: await found?.reader?.runQuery(message.query) };
         }
     }
 
     /** Returns the contexts of the configuration's agent, or why they cannot be listed. */
     private async listContexts(
-        found: { agent: string; session?: vscode.DebugSession } | undefined,
+        found: { agent: string; reader?: ContextReader } | undefined,
         idsOnly: boolean,
     ): Promise<Reply<TargetContext[]>> {
         if (!found) {
             return { error: "launch.json changed while you edited it, please try again." };
         }
-        if (!found.session) {
-            return { error: `Start a Simics Target Debug session to ${found.agent} to pick from its contexts.` };
+        if (!found.reader) {
+            return {
+                error: `Start a Simics Target Debug session to ${found.agent}, or allow Target Access to it, to pick from its contexts.`,
+            };
         }
         try {
-            return { value: await listSymbolContexts(found.session) };
+            return { value: await found.reader.list() };
         } catch (err) {
             return {
                 error: `Could not list TCF contexts, type their ${idsOnly ? "IDs" : "IDs or names"}: ${err instanceof Error ? err.message : String(err)}`,
@@ -255,6 +279,7 @@ class LaunchSettingsEditorProvider implements vscode.CustomTextEditorProvider, v
                 select,
                 missingPaths: [],
                 busyAgents: busyAgents(),
+                readableAgents: readableAgents(sessionAgents(), this.allowedAgents()),
                 allowedAgents: this.allowedAgents(),
                 agentConnections: this.connectionStates(configurations),
             };
@@ -453,6 +478,14 @@ class LaunchSettingsEditorProvider implements vscode.CustomTextEditorProvider, v
 /** Returns the session to `agent`, if one runs. */
 function agentSessionTo(agent: string): vscode.DebugSession | undefined {
     return [...tcfSessions].find((s) => agentAddress(s.configuration) === agent);
+}
+
+function sessionReader(session: vscode.DebugSession): ContextReader {
+    return {
+        list: () => listSymbolContexts(session),
+        queryData: (parentQuery) => contextQueryData(session, parentQuery, "symbolGroups"),
+        runQuery: (query) => runContextQuery(session, query),
+    };
 }
 
 /** Loads `script`, a bundle in out/webview, with the form's stylesheet. */

@@ -10,9 +10,10 @@ import { ContextQueryInput } from "./contextQueryInput";
 /*
  * The "Applies to" row of a symbol file or path map rule: the contexts as
  * tags with the Pick button, which opens a checklist panel below the row, or
- * a context query with what it selects in a panel below the row. Each change
- * writes the whole item, so that the attributes of the other choice are
- * removed at the same time.
+ * a context query with what it selects in a panel below the row. When the
+ * agent cannot be read, the panel asks to allow Target Access instead. Each
+ * change writes the whole item, so that the attributes of the other choice
+ * are removed at the same time.
  */
 
 type Mode = "tags" | "query";
@@ -46,7 +47,16 @@ export function AppliesTo({
     const write = (next: ContextScope) => edit.set(path, withContextScope(item, next));
     const panelKey = focusKey(path);
     const panelOpen = edit.openPanel === panelKey;
-    const checklistOpen = panelOpen && mode === "tags";
+    const asking = panelOpen && !edit.canReadAgent;
+    const checklistOpen = panelOpen && mode === "tags" && edit.canReadAgent;
+    const allowKey = focusKey([...path, "allowTargetAccess"]);
+    /** Opens the panel below the row; when it asks for Target Access, its Allow button gets the focus. */
+    const openPanel = () => {
+        if (!edit.canReadAgent) {
+            focusLater(allowKey);
+        }
+        edit.setOpenPanel(panelKey);
+    };
     const pickButton = React.useRef<HTMLButtonElement>(null);
     const closePanel = () => {
         edit.setOpenPanel(undefined);
@@ -61,7 +71,7 @@ export function AppliesTo({
             focusLater(focusKey([...path, "contextQuery"]));
             switched.current = true;
         } else {
-            edit.setOpenPanel(panelKey);
+            openPanel();
         }
         setChosen(next);
     };
@@ -79,14 +89,16 @@ export function AppliesTo({
     );
     const boxColumns = { gridColumn: `1 / ${grid.scopeEnd}` };
     if (mode === "query") {
+        const queryPath = [...path, "contextQuery"];
         return (
             <ContextQueryInput
                 value={"contextQuery" in scope ? scope.contextQuery : undefined}
-                path={[...path, "contextQuery"]}
+                path={queryPath}
                 write={(text) => write(text.trim() ? { contextQuery: text.trim() } : { contexts: [] })}
                 address={edit.agent}
                 data={edit.contextQueryData}
                 run={edit.runContextQuery}
+                connect={openPanel}
                 symbolFile={symbolFile}
                 suggestWhenEmpty={chosen === "query"}
                 layout={(box, below) => (
@@ -95,7 +107,25 @@ export function AppliesTo({
                             {head}
                             {box}
                         </div>
-                        {below && <div className="item-panel">{below}</div>}
+                        {asking ? (
+                            <AskTargetAccess
+                                agent={edit.agent}
+                                purpose="To see what this query selects"
+                                allowKey={allowKey}
+                                allow={() => {
+                                    focusLater(focusKey(queryPath));
+                                    edit.setOpenPanel(undefined);
+                                    edit.allowTargetAccess();
+                                }}
+                                close={() => {
+                                    edit.setOpenPanel(undefined);
+                                    focusLater(focusKey(queryPath));
+                                    applyFocusLater();
+                                }}
+                            />
+                        ) : (
+                            below && <div className="item-panel">{below}</div>
+                        )}
                     </>
                 )}
             />
@@ -117,7 +147,7 @@ export function AppliesTo({
                     className={panelOpen ? "secondary pick pressed" : "secondary pick"}
                     title="Check the contexts of the agent"
                     aria-expanded={panelOpen}
-                    onClick={() => edit.setOpenPanel(panelOpen ? undefined : panelKey)}
+                    onClick={() => (panelOpen ? edit.setOpenPanel(undefined) : openPanel())}
                     onKeyDown={(e) => {
                         if (e.key === "Escape" && panelOpen) {
                             e.preventDefault();
@@ -129,6 +159,15 @@ export function AppliesTo({
                     {"Pick\u2026"}
                 </button>
             </div>
+            {asking && (
+                <AskTargetAccess
+                    agent={edit.agent}
+                    purpose="To list the contexts"
+                    allowKey={allowKey}
+                    allow={edit.allowTargetAccess}
+                    close={closePanel}
+                />
+            )}
             {checklistOpen && (
                 <ContextChecklist
                     title={typeof label === "string" && label ? `Contexts for ${label}` : "Contexts"}
@@ -143,6 +182,66 @@ export function AppliesTo({
                 />
             )}
         </>
+    );
+}
+
+/**
+ * The panel that asks to allow the editor to connect to the agent, when no
+ * session to it runs and Target Access is off. "Not Now" and Escape close it
+ * without a change. Allow gets the focus if asked for with focusLater.
+ */
+function AskTargetAccess({
+    agent,
+    purpose,
+    allowKey,
+    allow,
+    close,
+}: {
+    agent: string;
+    /** The start of the first sentence, what the connection is for. */
+    purpose: string;
+    /** The data-focus key of the Allow button. */
+    allowKey: string;
+    allow(): void;
+    close(): void;
+}) {
+    const panel = React.useRef<HTMLDivElement>(null);
+    const allowButton = React.useRef<HTMLButtonElement>(null);
+    React.useEffect(() => {
+        applyFocusLater();
+        if (document.activeElement === allowButton.current) {
+            panel.current?.scrollIntoView({ block: "nearest" });
+        }
+    }, []);
+    return (
+        <div
+            ref={panel}
+            className="item-panel panel ask"
+            role="group"
+            aria-label="Target Access"
+            onKeyDown={(e) => {
+                if (e.key === "Escape") {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    close();
+                }
+            }}
+        >
+            <span className="codicon codicon-info" aria-hidden="true" />
+            <p>
+                {`${purpose}, the editor needs to connect to the agent at `}
+                <b>{agent}</b>. No debug session to it is running.
+            </p>
+            <p className="muted">The editor only reads from the target. You can change this later in Target Access.</p>
+            <div className="ask-buttons">
+                <button ref={allowButton} data-focus={allowKey} onClick={allow}>
+                    Allow and Connect
+                </button>
+                <button className="secondary" onClick={close}>
+                    Not Now
+                </button>
+            </div>
+        </div>
     );
 }
 

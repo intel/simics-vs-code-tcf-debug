@@ -285,7 +285,7 @@ function Details(props: {
     const address = agentAddress(config.values);
     const missing = new Set(state.missingPaths);
     const [openPanel, setOpenPanel] = React.useState<string>();
-    const running = state.busyAgents.includes(address);
+    const readable = state.readableAgents.includes(address);
     const edit: Editor = {
         set: (path, value) => post({ type: "set", ...target, path, value }),
         remove: (path) => post({ type: "remove", ...target, path }),
@@ -294,13 +294,15 @@ function Details(props: {
         openText: () => post({ type: "openText" }),
         listContexts: (idsOnly) => request({ type: "listContexts", ...target, idsOnly }),
         agent: address,
+        canReadAgent: readable,
+        allowTargetAccess: () => post({ type: "setTargetAccess", address, allowed: true }),
         openPanel,
         setOpenPanel,
         contextQueryData: async (parentQuery) => {
             const reply = await request({ type: "contextQueryData", ...target, parentQuery });
             return "value" in reply ? reply.value : { attributes: DEFAULT_QUERY_ATTRIBUTES, contexts: [] };
         },
-        runContextQuery: running
+        runContextQuery: readable
             ? async (query) => {
                   const reply = await request({ type: "runContextQuery", ...target, query });
                   return "value" in reply ? reply.value : undefined;

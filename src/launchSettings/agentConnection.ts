@@ -12,7 +12,7 @@
  */
 
 import type { TargetContext } from "@/contextChoices";
-import { type ContextQueryData, type ContextQueryResult } from "@/contextQuery";
+import { type ContextQueryData, type ContextQueryResult, DEFAULT_QUERY_ATTRIBUTES } from "@/contextQuery";
 import { ContextsChannel, TargetContexts } from "@/targetContexts";
 import { TcfChannel } from "@/tcf/channel";
 import { RunControlContext, RunControlService } from "@/tcf/services/runControl";
@@ -203,6 +203,51 @@ export class AgentConnections {
     closeAll(): void {
         this.closeUnused([]);
     }
+}
+
+/** Reads the contexts of an agent, from a debug session to it or from the editor's own connection. */
+export interface ContextReader {
+    /** Throws if the contexts cannot be listed. */
+    list(): Promise<TargetContext[]>;
+    /** Falls back to the attributes most agents have. */
+    queryData(parentQuery: string): Promise<ContextQueryData>;
+    /** Returns undefined if the agent cannot tell. */
+    runQuery(query: string): Promise<ContextQueryResult | undefined>;
+}
+
+/**
+ * Reads from `connection` once it has connected. Listing the contexts
+ * connects again after a failure, completions and queries do not, so typing
+ * does not make the editor connect over and over.
+ */
+export function connectionReader(connection: AgentConnection): ContextReader {
+    const connected = async (reconnect: boolean) => {
+        if (reconnect || connection.state.state !== "failed") {
+            await connection.connect();
+        }
+        const state = connection.state;
+        if (state.state === "failed") {
+            throw new Error(state.error);
+        }
+        return connection;
+    };
+    return {
+        list: async () => (await connected(true)).list(),
+        queryData: async (parentQuery) => {
+            try {
+                return await (await connected(false)).queryData(parentQuery);
+            } catch {
+                return { attributes: DEFAULT_QUERY_ATTRIBUTES, contexts: [] };
+            }
+        },
+        runQuery: async (query) => {
+            try {
+                return await (await connected(false)).runQuery(query);
+            } catch {
+                return undefined;
+            }
+        },
+    };
 }
 
 /** Returns `channel` with commands that fail if the agent does not reply within `timeoutMs`. */

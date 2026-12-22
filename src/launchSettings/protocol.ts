@@ -17,6 +17,8 @@ export interface StateMessage {
     missingPaths: string[];
     /** Agents (see agentAddress) a Simics Target Debug session runs on or is starting on. */
     busyAgents: string[];
+    /** Agents whose contexts the editor can read, from a running session or with Target Access. */
+    readableAgents: string[];
     /** Agents the editor may connect to by itself (Target Access), see agentAddress. */
     allowedAgents: string[];
     /** The state of the editor's own connection per agent address, for agents it has one to. */

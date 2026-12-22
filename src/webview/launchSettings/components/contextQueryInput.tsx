@@ -102,6 +102,7 @@ export function ContextQueryInput({
     address,
     data,
     run,
+    connect,
     symbolFile,
     suggestWhenEmpty,
     layout,
@@ -115,6 +116,8 @@ export function ContextQueryInput({
     data(parentQuery: string): Promise<ContextQueryData>;
     /** Asks the agent what the query selects; unset while the agent cannot be read. */
     run?(query: string): Promise<ContextQueryResult | undefined>;
+    /** Called by the link shown instead of the agent's answer when `run` is unset. */
+    connect(): void;
     symbolFile: boolean;
     /** Suggest also when the empty box gets the focus. */
     suggestWhenEmpty?: boolean;
@@ -322,9 +325,16 @@ export function ContextQueryInput({
     };
 
     const below =
-        query === "" || problems.length > 0 || !result || result.error !== undefined ? undefined : (
+        query === "" || problems.length > 0 ? undefined : !run ? (
+            <div className="query-matches">
+                <button className="link" onClick={connect}>
+                    Connect to the agent
+                </button>{" "}
+                to see what this query selects
+            </div>
+        ) : result && result.error === undefined ? (
             <QueryMatches result={result} symbolFile={symbolFile} />
-        );
+        ) : undefined;
     const box = (
         <div className="input">
             <div className="query-input">

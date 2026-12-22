@@ -569,8 +569,34 @@ button.pick.pressed {
     border: 1px solid var(--vscode-editorHoverWidget-border);
 }
 
+/* The question before the editor connects: an info icon, then the texts and buttons in one column. */
+.ask {
+    display: grid;
+    grid-template-columns: 16px minmax(0, 1fr);
+    gap: 8px;
+    border-left: 2px solid var(--vscode-editorInfo-foreground);
+}
+
+.ask > .codicon {
+    display: flex;
+    align-items: center;
+    height: 18px;
+    color: var(--vscode-editorInfo-foreground);
+}
+
+.ask p {
+    grid-column: 2;
+    margin: 0;
+}
+
 .muted {
     color: var(--vscode-descriptionForeground);
+}
+
+.ask-buttons {
+    grid-column: 2;
+    display: flex;
+    gap: 8px;
 }
 
 /* The checklist: a column of checkboxes, then the names, which start where the filter box starts. */
@@ -767,6 +793,10 @@ button.pick.pressed {
 
 .query-matches.note {
     color: var(--vscode-editorWarning-foreground);
+}
+
+.query-matches > button.link {
+    padding: 0;
 }
 
 /* A chevron instead of the native marker, so the names line up with the summary text. */

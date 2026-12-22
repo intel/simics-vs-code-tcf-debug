@@ -34,12 +34,16 @@ export interface Editor {
     listContexts(idsOnly: boolean): Promise<Reply<TargetContext[]>>;
     /** The configuration's agent, see agentAddress. */
     agent: string;
+    /** True if the agent's contexts can be read, from a running session or with Target Access. */
+    canReadAgent: boolean;
+    /** Allows the editor to connect to the configuration's agent (Target Access). */
+    allowTargetAccess(): void;
     /** The key of the list item whose panel below its "Applies to" row is open. Only one is open at a time. */
     openPanel?: string;
     setOpenPanel(key: string | undefined): void;
     /** What to complete a context query with, for a part after `parentQuery`. */
     contextQueryData(parentQuery: string): Promise<ContextQueryData>;
-    /** What the agent selects with a context query, set while a session runs to the configuration's agent. */
+    /** What the agent selects with a context query, set while the configuration's agent can be read. */
     runContextQuery?(query: string): Promise<ContextQueryResult | undefined>;
 }
 

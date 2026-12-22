@@ -26,3 +26,27 @@ export function withTargetAccess(allowed: readonly string[], address: string, al
     }
     return allowed.filter((a) => a !== address);
 }
+
+/** Where the editor reads the contexts of an agent from. */
+export type ContextSource = "session" | "connection";
+
+/**
+ * Returns where to read the contexts of the agent at `address` from: a
+ * running debug session to it, else the editor's own connection if Target
+ * Access allows it, else undefined.
+ */
+export function contextSource(
+    address: string,
+    sessionAgents: readonly string[],
+    allowed: readonly string[],
+): ContextSource | undefined {
+    if (sessionAgents.includes(address)) {
+        return "session";
+    }
+    return allowed.includes(address) ? "connection" : undefined;
+}
+
+/** Returns the addresses of the agents whose contexts the editor can read, see contextSource. */
+export function readableAgents(sessionAgents: readonly string[], allowed: readonly string[]): string[] {
+    return [...new Set([...sessionAgents, ...allowed])];
+}

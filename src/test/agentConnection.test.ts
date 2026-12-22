@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as net from "net";
+import { DEFAULT_QUERY_ATTRIBUTES } from "@/contextQuery";
 import { MessageReader, encodeMessage } from "@/tcf/channel";
 import { RunControlContext } from "@/tcf/services/runControl";
 import {
@@ -9,6 +10,7 @@ import {
     DEFAULT_PORT,
     DEFAULT_TIMEOUT_MS,
     agentEndpoint,
+    connectionReader,
 } from "@/launchSettings/agentConnection";
 import type { AgentConnectionState } from "@/launchSettings/targetAccess";
 
@@ -286,6 +288,31 @@ test("AgentConnection reports a lost connection and connects again on request", 
         assert.deepEqual(await lost, { state: "failed", error: "The agent closed the connection." });
         await connection.readAgain();
         assert.deepEqual(connection.state, { state: "connected", contexts: CONTEXTS.length });
+    } finally {
+        connection.close();
+        await agent.stop();
+    }
+});
+
+// Typing a query must not make the editor connect over and over.
+test("connectionReader connects again after a failure only to list the contexts", async () => {
+    const agent = await FakeAgent.start();
+    const { connection, states, nextState } = connectionTo(agent);
+    const reader = connectionReader(connection);
+    try {
+        await connection.connect();
+        const lost = nextState();
+        agent.dropConnections();
+        await lost;
+        const connects = () => states.filter((s) => s.state === "connecting").length;
+        assert.deepEqual(await reader.queryData(""), { attributes: DEFAULT_QUERY_ATTRIBUTES, contexts: [] });
+        assert.equal(await reader.runQuery(HAS_STATE_QUERY), undefined);
+        assert.equal(connects(), 1);
+        assert.deepEqual(
+            (await reader.list()).map((c) => c.id),
+            ["cpu0", "cpu1", "proc"],
+        );
+        assert.equal(connects(), 2);
     } finally {
         connection.close();
         await agent.stop();

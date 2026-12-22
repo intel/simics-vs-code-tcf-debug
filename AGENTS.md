@@ -89,12 +89,14 @@ Pre-releases publish without a PR or tag. A dry run previews either kind without
 - `src/contextQuery.ts` – checks and completes typed TCF context queries
   (no `vscode` dependency, also used by the launch configurations editor's
   webview). The completions' contexts and attributes come from the
-  `getContextQueryData` request; for symbol files and path map rules
-  (`filter: "symbolGroups"`) the contexts are those of `getSymbolContexts`
-  and their ancestors. The Simics `IDList` and `TreeID` are left out, as
-  they are not documented. IDs and names of software contexts are offered
-  after the others: those whose `CPUGroup` is another context (OS awareness
-  nodes), and the parent of each such tree (a Simics `software` object). The
+  `getContextQueryData` request in a session, or from
+  `AgentConnection.queryData()` with the editor's own connection; for
+  symbol files and path map rules (`filter: "symbolGroups"`) the contexts
+  are those of `getSymbolContexts` and their ancestors. The Simics `IDList`
+  and `TreeID` are left out, as they are not documented. IDs and names of
+  software contexts are offered after the others: those whose `CPUGroup`
+  is another context (OS awareness nodes), and the parent of each such
+  tree (a Simics `software` object). The
   `runContextQuery` request returns what the agent selects with a query.
 - `src/targetContexts.ts` – lists and queries an agent's contexts for the
   context pickers and query boxes, from a `TcfChannel` and the RunControl
@@ -126,15 +128,17 @@ Pre-releases publish without a PR or tag. A dry run previews either kind without
   the `listContexts` request. The extension answers the requests
   `listContexts`, `contextQueryData` and `runContextQuery` with a reply of
   the same type (`ReplyMessage` in `protocol.ts`), from a running session
-  to the agent.
+  to the agent, else from its own connection if Target Access allows it
+  (`contextSource()` in `targetAccess.ts`). If neither can be used, "Pick…"
+  and the link in the query matches line ask to allow Target Access first.
 - `src/launchSettings/agentConnection.ts` – the launch configurations
   editor's own read-only connection to an agent (no `vscode` dependency):
   reads the RunControl contexts after connecting and on request, and lists
-  and queries them with `src/targetContexts.ts`. The editor keeps at most
-  one per `host:port`, opens it for addresses allowed with Target Access,
-  also while a session to the agent runs, and closes it when no open
-  editor's configuration uses that address or Target Access for it is
-  turned off.
+  and queries them with `src/targetContexts.ts` (`connectionReader()`). The
+  editor keeps at most one per `host:port`, opens it for addresses allowed
+  with Target Access, also while a session to the agent runs, and closes it
+  when no open editor's configuration uses that address or Target Access
+  for it is turned off.
 - `src/launchSettings/targetAccess.ts` – the Target Access setting of the
   launch configurations editor (no `vscode` dependency): the `host:port`
   addresses the editor may connect to, kept in the workspace state under

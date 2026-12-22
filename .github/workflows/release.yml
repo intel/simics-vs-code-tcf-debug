@@ -34,13 +34,6 @@ jobs:
             pull-requests: write
             id-token: write
         steps:
-            - name: Ensure running on main branch
-              run: |
-                  if [[ "$GITHUB_REF" != "refs/heads/main" ]]; then
-                    echo "::error::Releases must be run from main (currently on '$GITHUB_REF')"
-                    exit 1
-                  fi
-
             - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
               with:
                   ref: main

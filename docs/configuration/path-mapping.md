@@ -58,6 +58,10 @@ see [Selecting contexts](/configuration/contexts):
 only one of them per rule; to select an ID together with additional criteria,
 use a query such as `ID=cpu0,HasState=true`.
 
+The [launch configurations editor](/configuration/launch-configurations#symbol-files-and-path-map-rules)
+edits `pathMap` in a form. Its **Applies to** row sets `contexts` or
+`contextQuery` of a rule.
+
 Source lookups are context-specific, so identical compiled paths in different
 contexts can resolve to different host files. General queries are evaluated
 by the agent's `ContextQuery` service; exact `ID=...` filters work without

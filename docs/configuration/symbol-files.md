@@ -33,6 +33,10 @@ Without `contexts` and `contextQuery` the symbols apply to all contexts, see
 [Selecting contexts](/configuration/contexts). A file for several contexts is
 added to each of them.
 
+The [launch configurations editor](/configuration/launch-configurations#symbol-files-and-path-map-rules)
+edits `symbolFiles` in a form. Its **Applies to** row sets `contexts` or
+`contextQuery`.
+
 The agent removes the symbol files when the debug session ends. The
 [path map](/configuration/path-mapping) rules also apply to the paths of
 symbol files.

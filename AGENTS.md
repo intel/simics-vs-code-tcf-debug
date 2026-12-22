@@ -127,6 +127,18 @@ Pre-releases publish without a PR or tag. A dry run previews either kind without
   `listContexts`, `contextQueryData` and `runContextQuery` with a reply of
   the same type (`ReplyMessage` in `protocol.ts`), from a running session
   to the agent.
+- `src/launchSettings/agentConnection.ts` – the launch configurations
+  editor's own read-only connection to an agent (no `vscode` dependency):
+  reads the RunControl contexts after connecting and on request, and lists
+  and queries them with `src/targetContexts.ts`. The editor keeps at most
+  one per `host:port`, opens it for addresses allowed with Target Access,
+  also while a session to the agent runs, and closes it when no open
+  editor's configuration uses that address or Target Access for it is
+  turned off.
+- `src/launchSettings/targetAccess.ts` – the Target Access setting of the
+  launch configurations editor (no `vscode` dependency): the `host:port`
+  addresses the editor may connect to, kept in the workspace state under
+  `simics-target-debug.launchSettings.targetAccess`, not in `launch.json`.
 - `src/tcf/channel.ts` – TCF TCP channel: framing, escaping, tokens, events.
 - `src/tcf/json.ts` – JSON parsing that keeps 64-bit integers exact (`bigint`).
 - `src/tcf/traceSilence.ts` – the `tcfTrace.silence` rules.

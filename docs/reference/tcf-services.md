@@ -31,6 +31,7 @@ messages between VS Code and the agent.
 | symbol files                  | `MemoryMap.set` / `get`                                                               |
 | path mapping                  | `PathMap.set` / `get`                                                                 |
 | context queries               | `ContextQuery.query` / `getAttrNames`                                                 |
+| Target Access                 | the editor's own connection: `RunControl.getChildren` / `getContext`, `ContextQuery.query` / `getAttrNames` |
 | Simics console                | Simics `CommandLine` service                                                          |
 | Snapshots                     | Simics `SimUtils.getSnapshotIDs` / `takeSnapshot` / `restoreSnapshot` / `deleteSnapshot`, `snapshotsChanged` events |
 

@@ -6,6 +6,10 @@ All notable changes to the Simics Target Debug extension will be documented here
 
 ### Added
 
+- A **Target Access** checkbox under **Symbol Files** and **Path Map** in
+  the launch configurations editor lets the editor connect to the agent
+  itself, read only. It is off by default and saved per agent address in
+  the workspace, not in `launch.json`.
 - Context queries are checked as you type them. The context picker shows
   the first problem at the top of its list; the launch configurations
   editor marks the wrong parts, and hovering over them tells what is wrong.

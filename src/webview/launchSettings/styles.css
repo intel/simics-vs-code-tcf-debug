@@ -864,3 +864,63 @@ code {
 .settings-hint button.link {
     padding: 0;
 }
+
+/*
+ * Target Access, above the Symbol Files and Path Map lists: the label, then
+ * the checkbox and the status icon in one column and their texts in the next.
+ */
+.access {
+    display: grid;
+    grid-template-columns: max-content 16px minmax(0, 1fr);
+    gap: 8px;
+    align-items: center;
+    line-height: 18px;
+    margin: 0 0 10px;
+}
+
+.access-label {
+    grid-column: 1;
+    margin-right: 4px;
+    font-weight: 600;
+}
+
+.access .checkbox,
+.access .status {
+    grid-column: 2 / -1;
+    display: grid;
+    grid-template-columns: subgrid;
+    gap: 8px;
+    align-items: center;
+    margin: 0;
+}
+
+.access input[type="checkbox"] {
+    justify-self: center;
+    margin: 0;
+}
+
+.access .status {
+    color: var(--vscode-descriptionForeground);
+}
+
+.access .status .codicon {
+    justify-self: center;
+}
+
+.access .status .codicon-pass {
+    color: var(--vscode-testing-iconPassed);
+}
+
+.access .status.failed {
+    color: var(--vscode-editorWarning-foreground);
+}
+
+.status-text {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: 8px;
+}
+
+.status-text button.link {
+    padding: 0;
+}

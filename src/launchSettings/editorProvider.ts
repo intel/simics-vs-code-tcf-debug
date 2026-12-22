@@ -16,8 +16,10 @@ import {
 import { isContextSession } from "@/contextSessionManager";
 import { contextQueryData, listSymbolContexts, runContextQuery } from "@/contextPicker";
 import type { TargetContext } from "@/contextChoices";
+import { AgentConnections, AgentEndpoint, agentEndpoint } from "./agentConnection";
 import { Reply, ReplyMessage, RequestMessage, StateMessage, WebviewMessage } from "./protocol";
 import { Field, agentAddress, fieldPath, launchFields, launchTemplate, valueAtPath } from "./schema";
+import { AgentConnectionState, TARGET_ACCESS_KEY, allowedAgents, withTargetAccess } from "./targetAccess";
 
 /** Must match "customEditors" in package.json. */
 export const LAUNCH_SETTINGS_VIEW_TYPE = "simics-target-debug.launchSettings";
@@ -40,10 +42,12 @@ export function registerLaunchSettings(context: vscode.ExtensionContext): void {
     const packageJson: unknown = context.extension.packageJSON;
     const provider = new LaunchSettingsEditorProvider(
         context.extensionUri,
+        context.workspaceState,
         launchFields(packageJson, DEBUG_TYPE),
         launchTemplate(packageJson, DEBUG_TYPE),
     );
     context.subscriptions.push(
+        provider,
         vscode.window.registerCustomEditorProvider(LAUNCH_SETTINGS_VIEW_TYPE, provider, {
             supportsMultipleEditorsPerDocument: true,
         }),
@@ -112,12 +116,63 @@ async function pickLaunchJson(): Promise<vscode.Uri | undefined> {
  * document is the only state: every change is applied to it and saved, and
  * every change of it, also from a text editor, updates the form.
  */
-class LaunchSettingsEditorProvider implements vscode.CustomTextEditorProvider {
+class LaunchSettingsEditorProvider implements vscode.CustomTextEditorProvider, vscode.Disposable {
+    /** The open editors, to post their state and to know the agents they use. */
+    private readonly editors = new Set<{ document: vscode.TextDocument; post: () => Promise<void> }>();
+    /** The editor's own connections to agents, to allowed agents that an open editor uses. */
+    private readonly connections = new AgentConnections(() => this.postAll());
+
     constructor(
         private readonly extensionUri: vscode.Uri,
+        private readonly workspaceState: vscode.Memento,
         private readonly fields: Field[],
         private readonly template: Record<string, unknown>,
     ) {}
+
+    dispose(): void {
+        this.connections.closeAll();
+    }
+
+    private postAll(): void {
+        this.editors.forEach((e) => void e.post());
+    }
+
+    /** Returns the agent addresses the editor may connect to by itself (Target Access). */
+    private allowedAgents(): string[] {
+        return allowedAgents(this.workspaceState.get(TARGET_ACCESS_KEY));
+    }
+
+    /**
+     * Connects to the allowed agents that a configuration in an open editor
+     * connects to, and closes the connections to all other agents.
+     */
+    private updateConnections(): void {
+        const allowed = new Set(this.allowedAgents());
+        const used = new Map<string, AgentEndpoint>();
+        for (const { document } of this.editors) {
+            for (const config of readConfigurations(document.getText()).configurations ?? []) {
+                const endpoint = agentEndpoint(config.values);
+                if (allowed.has(endpoint.address) && !used.has(endpoint.address)) {
+                    used.set(endpoint.address, endpoint);
+                }
+            }
+        }
+        this.connections.closeUnused(used.keys());
+        used.forEach((endpoint) => this.connections.open(endpoint));
+    }
+
+    /** Returns the state of the connections to the agents of `configurations`. */
+    private connectionStates(configurations: LaunchConfiguration[]): Record<string, AgentConnectionState> {
+        const states: Record<string, AgentConnectionState> = {};
+        for (const config of configurations) {
+            const address = agentAddress(config.values);
+            const connection = this.connections.get(address);
+            if (connection) {
+                states[address] = connection.state;
+            }
+        }
+        return states;
+    }
 
     /**
      * Returns the agent of the configuration at `index` named `name`, and the
@@ -200,6 +255,8 @@ class LaunchSettingsEditorProvider implements vscode.CustomTextEditorProvider {
                 select,
                 missingPaths: [],
                 busyAgents: busyAgents(),
+                allowedAgents: this.allowedAgents(),
+                agentConnections: this.connectionStates(configurations),
             };
             select = undefined;
             message.missingPaths = await missingPaths(
@@ -212,12 +269,16 @@ class LaunchSettingsEditorProvider implements vscode.CustomTextEditorProvider {
                 void webview.postMessage(message);
             }
         };
+        const editor = { document, post };
+        this.editors.add(editor);
+        this.updateConnections();
         // One change at a time, each one is computed from the text the one before left.
         let queue = Promise.resolve();
         const subscriptions = [
             debuggingChanged.event(() => void post()),
             vscode.workspace.onDidChangeTextDocument((e) => {
                 if (e.document === document) {
+                    this.updateConnections();
                     void post();
                 }
             }),
@@ -250,7 +311,11 @@ class LaunchSettingsEditorProvider implements vscode.CustomTextEditorProvider {
                     });
             }),
         ];
-        panel.onDidDispose(() => subscriptions.forEach((s) => s.dispose()));
+        panel.onDidDispose(() => {
+            subscriptions.forEach((s) => s.dispose());
+            this.editors.delete(editor);
+            this.updateConnections();
+        });
     }
 
     private async handle(
@@ -269,6 +334,23 @@ class LaunchSettingsEditorProvider implements vscode.CustomTextEditorProvider {
             case "openSettings":
                 await vscode.commands.executeCommand(OPEN_SETTINGS);
                 return;
+            case "setTargetAccess":
+                await this.workspaceState.update(
+                    TARGET_ACCESS_KEY,
+                    withTargetAccess(this.allowedAgents(), message.address, message.allowed),
+                );
+                this.updateConnections();
+                this.postAll();
+                return;
+            case "readContextsAgain": {
+                const connection = this.connections.get(message.address);
+                if (connection) {
+                    void connection.readAgain();
+                } else {
+                    this.updateConnections();
+                }
+                return;
+            }
             case "set":
             case "remove": {
                 const text = checkedText(document, message.index, message.name);

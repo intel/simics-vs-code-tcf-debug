@@ -3,6 +3,7 @@ import { DEFAULT_QUERY_ATTRIBUTES } from "@/contextQuery";
 import type { LaunchConfiguration } from "@/launchSettings/launchJson";
 import type { StateMessage } from "@/launchSettings/protocol";
 import { agentAddress, type Field, fieldPath, valueAtPath } from "@/launchSettings/schema";
+import type { AgentConnectionState } from "@/launchSettings/targetAccess";
 import { Control, type Editor, IconButton, Setting, TextInput, Unsupported } from "./components/controls";
 import { applyFocusLater } from "./focus";
 import { loadState, onMessage, post, request, saveState } from "./vscode";
@@ -31,6 +32,8 @@ const NAME_FIELD: Field = {
     description: "Shown in the Run and Debug view.",
 };
 const FIXED_KEYS = new Set(["type", "request", "name"]);
+/** The fields that show the Target Access checkbox above their list. */
+const TARGET_ACCESS_FIELDS = new Set(["symbolFiles", "pathMap"]);
 
 export function App() {
     const saved = React.useMemo(() => loadState<SavedState>(), []);
@@ -314,6 +317,7 @@ function Details(props: {
             const value = valueAtPath(config.values, fieldPath(f));
             return (
                 <Setting key={f.key} field={f} value={value} edit={edit}>
+                    {TARGET_ACCESS_FIELDS.has(f.key) && <TargetAccess address={address} state={state} />}
                     <Control field={f} value={value} edit={edit} />
                 </Setting>
             );
@@ -367,6 +371,70 @@ function Details(props: {
             </p>
         </main>
     );
+}
+
+/** Whether the editor may connect to the configuration's agent by itself, and how that connection is. */
+function TargetAccess(props: { address: string; state: StateMessage }) {
+    const { address } = props;
+    const allowed = props.state.allowedAgents.includes(address);
+    const connection = allowed ? props.state.agentConnections[address] : undefined;
+    return (
+        <div className="access">
+            <span className="access-label">Target Access</span>
+            <label className="checkbox">
+                <input
+                    type="checkbox"
+                    checked={allowed}
+                    onChange={(e) => post({ type: "setTargetAccess", address, allowed: e.target.checked })}
+                />
+                <span>
+                    Allow the editor to connect to the agent at <b>{address}</b>
+                </span>
+            </label>
+            {connection && <ConnectionStatus address={address} connection={connection} />}
+        </div>
+    );
+}
+
+function ConnectionStatus({ address, connection }: { address: string; connection: AgentConnectionState }) {
+    const readAgain = (text: string) => (
+        <button className="link" onClick={() => post({ type: "readContextsAgain", address })}>
+            {text}
+        </button>
+    );
+    switch (connection.state) {
+        case "connecting":
+            return (
+                <div className="status">
+                    <span className="codicon codicon-loading codicon-modifier-spin" aria-hidden="true" />
+                    <span className="status-text">Connecting…</span>
+                </div>
+            );
+        case "connected":
+            return (
+                <div className="status">
+                    <span className="codicon codicon-pass" aria-hidden="true" />
+                    <span className="status-text">
+                        <span>
+                            {connection.contexts === 1
+                                ? "Connected. Read 1 context."
+                                : `Connected. Read ${connection.contexts} contexts.`}
+                        </span>
+                        {readAgain("Read again")}
+                    </span>
+                </div>
+            );
+        case "failed":
+            return (
+                <div className="status failed">
+                    <span className="codicon codicon-warning" aria-hidden="true" />
+                    <span className="status-text">
+                        <span>{`Cannot read the contexts: ${connection.error}`}</span>
+                        {readAgain("Try again")}
+                    </span>
+                </div>
+            );
+    }
 }
 
 function nameCounts(configs: LaunchConfiguration[]): Map<string, number> {
